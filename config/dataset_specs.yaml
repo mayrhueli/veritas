@@ -1,0 +1,207 @@
+# dataset_specs.yaml
+# Pydantic-compatible configuration for all five benchmark datasets.
+# Each entry maps directly to a DatasetSpec model instance.
+#
+# Config keys match the DatasetSpec fields:
+#   pysr_binary_ops, pysr_unary_ops, pysr_parsimony, pysr_maxsize
+#
+# Operator restrictions are intentional — see CLAUDE.md "Key algorithmic decisions"
+# for the rationale (exp/log/sin banned on medical/tabular data to prevent
+# numerically opportunistic but semantically meaningless expressions).
+
+datasets:
+
+  # ── 1. Diabetes (linear baseline) ──────────────────────────────────────────
+  - name: diabetes_linear
+    description: >
+      UCI Diabetes dataset (sklearn). Ten baseline variables, linear
+      interactions only. Serves as a sanity-check for the pipeline on
+      well-understood medical data.
+    source: sklearn
+    sklearn_dataset: diabetes
+    n_samples: 442
+    noise_std: 0.0
+    domain_context: >
+      Medical dataset measuring disease progression in diabetic patients.
+      Features include age, sex, BMI, blood pressure, and serum measurements.
+      Expect additive, near-linear relationships. No exponential or
+      trigonometric terms are physically meaningful here.
+    pysr_binary_ops: ["+", "-", "*"]
+    pysr_unary_ops: ["square", "abs"]
+    pysr_parsimony: 0.05
+    pysr_maxsize: 10
+    populations: 15
+    target_column: target
+
+  # ── 2. Friedman #1 (nonlinear) ─────────────────────────────────────────────
+  - name: friedman1_nonlin
+    description: >
+      Friedman #1 benchmark: y = 10·sin(πx₁x₂) + 20(x₃−0.5)² + 10x₄ + 5x₅.
+      Tests recovery of sine and quadratic interactions.
+    source: sklearn
+    sklearn_dataset: friedman1
+    n_samples: 500
+    noise_std: 0.1
+    domain_context: >
+      Synthetic physics-inspired benchmark. The true equation combines
+      sinusoidal, quadratic, and linear terms. Expect non-trivial
+      multiplicative and trigonometric structure.
+    pysr_binary_ops: ["+", "-", "*", "/"]
+    pysr_unary_ops: ["sin", "cos", "square", "abs"]
+    pysr_parsimony: 0.02
+    pysr_maxsize: 20
+    populations: 20
+    target_column: target
+
+  # ── 3. Friedman #2 (complex) ───────────────────────────────────────────────
+  - name: friedman2_complex
+    description: >
+      Friedman #2 benchmark: y = √(x₁² + (x₂·x₃ − 1/(x₂·x₄))²).
+      Requires sqrt, division, and nested interactions.
+    source: sklearn
+    sklearn_dataset: friedman2
+    n_samples: 500
+    noise_std: 0.0
+    domain_context: >
+      Synthetic benchmark with nested algebraic structure including square
+      root and inverse operations. Complexity is intentionally high;
+      parsimony is relaxed to allow richer expressions.
+    pysr_binary_ops: ["+", "-", "*", "/"]
+    pysr_unary_ops: ["sqrt", "square", "abs"]
+    pysr_parsimony: 0.005
+    pysr_maxsize: 30
+    populations: 25
+    target_column: target
+
+  # ── 4. Synthetic polynomial ────────────────────────────────────────────────
+  - name: synthetic_poly
+    description: >
+      Custom synthetic dataset: y = 3x₁³ − 2x₁²x₂ + x₂² + 0.5x₃.
+      Ground-truth polynomial; used to verify exact symbolic recovery.
+    source: synthetic
+    generator: polynomial
+    n_samples: 300
+    noise_std: 0.05
+    domain_context: >
+      Pure polynomial benchmark with known ground truth.
+      The symbolic regressor should recover the exact polynomial form
+      up to floating-point coefficient precision.
+    pysr_binary_ops: ["+", "-", "*"]
+    pysr_unary_ops: ["square", "abs"]
+    pysr_parsimony: 0.01
+    pysr_maxsize: 20
+    populations: 20
+    target_column: y
+
+  # ── 5. Synthetic trigonometric ─────────────────────────────────────────────
+  - name: synthetic_trig
+    description: >
+      Custom synthetic dataset: y = sin(2πx₁) + cos(πx₂) − 0.5·sin(x₁·x₂).
+      Ground-truth trigonometric; tests recovery of harmonic structure.
+    source: synthetic
+    generator: trigonometric
+    n_samples: 400
+    noise_std: 0.02
+    domain_context: >
+      Signal-processing inspired benchmark with sinusoidal and harmonic
+      interactions. Features represent normalised frequencies; the equation
+      models a superposition of waves.
+    pysr_binary_ops: ["+", "-", "*", "/"]
+    pysr_unary_ops: ["sin", "cos", "square", "abs"]
+    pysr_parsimony: 0.015
+    pysr_maxsize: 20
+    populations: 20
+    target_column: y
+
+  # ════════════════════════════════════════════════════════════════════════════
+  # SIMPACT-X paper evaluation datasets (MF/EF benchmark, Tables 2-3)
+  # ════════════════════════════════════════════════════════════════════════════
+
+  # ── 6. California Housing ──────────────────────────────────────────────────
+  - name: california_housing
+    description: >
+      California Housing (sklearn). Median house value from census block
+      features. Standard tabular regression benchmark.
+    source: sklearn
+    sklearn_dataset: california_housing
+    n_samples: 2000
+    noise_std: 0.0
+    domain_context: >
+      Real-estate dataset predicting median house value in California census
+      blocks. Features include median income, house age, average rooms,
+      population, and geographic coordinates. Median income is expected to be
+      the dominant positive driver of house value.
+    pysr_binary_ops: ["+", "-", "*"]
+    pysr_unary_ops: ["square", "abs"]
+    pysr_parsimony: 0.05
+    pysr_maxsize: 12
+    populations: 15
+    target_column: target
+
+  # ── 7. Bike Sharing ─────────────────────────────────────────────────────────
+  - name: bike_sharing
+    description: >
+      Bike Sharing Demand (OpenML 42712, hourly). Rental counts from weather
+      and calendar features. Mild non-linearities (temperature, hour-of-day).
+    source: openml
+    openml_name: Bike_Sharing_Demand
+    openml_version: 2
+    n_samples: 2000
+    noise_std: 0.0
+    domain_context: >
+      Urban-mobility dataset predicting hourly bike rental counts. Features
+      include temperature, humidity, windspeed, and calendar information.
+      Warm temperatures increase demand; high humidity and wind decrease it.
+    pysr_binary_ops: ["+", "-", "*"]
+    pysr_unary_ops: ["square", "abs"]
+    pysr_parsimony: 0.03
+    pysr_maxsize: 15
+    populations: 15
+    target_column: count
+
+  # ── 8. Energy Efficiency ────────────────────────────────────────────────────
+  - name: energy_efficiency
+    description: >
+      UCI Energy Efficiency (ENB2012). Heating load from building geometry.
+      Clean physical ground truth — expected to yield the highest MF
+      (wall area up implies heating load up, monotone and verifiable).
+    source: openml
+    openml_name: energy_efficiency
+    n_samples: 768
+    noise_std: 0.0
+    domain_context: >
+      Building-physics dataset predicting heating load from architectural
+      parameters: relative compactness, surface area, wall area, roof area,
+      overall height, orientation, glazing area. Relationships are physically
+      grounded and largely monotone — larger surface and wall area increase
+      the heating load.
+    pysr_binary_ops: ["+", "-", "*"]
+    pysr_unary_ops: ["square", "abs"]
+    pysr_parsimony: 0.03
+    pysr_maxsize: 15
+    populations: 15
+    target_column: Y1
+
+  # ── 9. COMPAS ───────────────────────────────────────────────────────────────
+  - name: compas
+    description: >
+      COMPAS two-years (OpenML 42192). Recidivism risk decile score.
+      Known to induce spurious correlations — expected to show the lowest
+      rho_rank (SHAP vs permutation importance divergence). This is the
+      empirical grounding of the MF-prerequisite claim.
+    source: openml
+    openml_id: 42192
+    drop_columns: ["v_decile_score", "decile_score.1", "score_text", "v_score_text"]
+    n_samples: 2000
+    noise_std: 0.0
+    domain_context: >
+      Criminal-justice dataset predicting the COMPAS recidivism risk decile
+      score from demographic and criminal-history features such as age and
+      prior offence counts. Interpret with care: the model may learn spurious
+      correlations, and attributions reflect the model, not causal reality.
+    pysr_binary_ops: ["+", "-", "*"]
+    pysr_unary_ops: ["square", "abs"]
+    pysr_parsimony: 0.05
+    pysr_maxsize: 10
+    populations: 15
+    target_column: decile_score
