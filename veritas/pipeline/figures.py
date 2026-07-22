@@ -27,6 +27,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 from scipy.stats import pearsonr
+from collections import defaultdict
 
 
 def fig_mf_bar(
@@ -159,7 +160,6 @@ def fig_cumulative_pass_rate(
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
 
-    from collections import defaultdict
     by_dataset: dict[str, list[dict]] = defaultdict(list)
     for row in rows:
         by_dataset[row["dataset"]].append(row)
@@ -202,7 +202,6 @@ def fig_c_star_boxplot(rows: list[dict], path: str | Path) -> Path:
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
 
-    from collections import defaultdict
     by_dataset: dict[str, list[int]] = defaultdict(list)
     for row in rows:
         if row.get("converged") and int(row.get("c_star", -1)) >= 0:
@@ -238,7 +237,6 @@ def fig_c_star_boxplot(rows: list[dict], path: str | Path) -> Path:
 def fig_sr_vs_explanation_complexity(rows: list[dict], path: str | Path) -> tuple[Path, float]:
     """ECXAI Fig 5: scatter of SR node count vs c* (converged runs only).
     Returns (path, pearson_r) — paper reports r=0.28."""
-    from scipy.stats import pearsonr
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
 

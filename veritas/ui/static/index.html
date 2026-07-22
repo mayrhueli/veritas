@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>VERITAS — Explainable Symbolic Regression</title>
+  <link rel="stylesheet" href="/ui/style.css"/>
+</head>
+<body>
+<div class="shell">
+
+  <!-- ── Header ── -->
+  <header>
+    <div class="logo">VERI<span>TAS</span></div>
+    <div class="tagline">Explainable Symbolic Regression Pipeline</div>
+    <div class="spacer"></div>
+    <div class="health-dots" id="healthBar">
+      <span class="dot-label">symex</span><span class="dot" id="dot-symex" title="symex-api"></span>
+      <span class="dot-label" style="margin-left:6px">simpactx</span><span class="dot" id="dot-simpactx" title="simpactx-api"></span>
+      <span class="dot-label" style="margin-left:6px">veritas</span><span class="dot" id="dot-veritas" title="veritas-api"></span>
+    </div>
+    <button class="btn btn-secondary btn-sm" style="margin-left:12px" onclick="checkHealth()">Check Health</button>
+  </header>
+
+  <!-- ── Sidebar nav ── -->
+  <aside>
+    <div class="nav-section">Pipeline</div>
+    <button class="nav-btn active" onclick="showPage('page-run')" id="nav-run">
+      <span class="icon">▶</span> Run Pipeline
+    </button>
+    <button class="nav-btn" onclick="showPage('page-results')" id="nav-results">
+      <span class="icon">📊</span> Results
+    </button>
+
+    <div class="nav-section" style="margin-top:12px">Services</div>
+    <button class="nav-btn" onclick="showPage('page-health')" id="nav-health">
+      <span class="icon">🩺</span> Health
+    </button>
+
+    <div class="nav-section" style="margin-top:12px">Config</div>
+    <button class="nav-btn" onclick="showPage('page-config')" id="nav-config">
+      <span class="icon">⚙️</span> Run Config
+    </button>
+  </aside>
+
+  <!-- ── Main ── -->
+  <main>
+
+    <!-- ════════════════════════ RUN PAGE ════════════════════════ -->
+    <div class="page active" id="page-run">
+      <h2>Run VERITAS Pipeline</h2>
+
+      <div class="steps" id="stepBar">
+        <div class="step" id="step-data"><div class="step-num">1</div><span>Data</span></div>
+        <div class="step" id="step-fit"><div class="step-num">2</div><span>SR Fit</span></div>
+        <div class="step" id="step-global"><div class="step-num">3</div><span>Global Expl.</span></div>
+        <div class="step" id="step-local"><div class="step-num">4</div><span>Local Expl.</span></div>
+        <div class="step" id="step-done"><div class="step-num">5</div><span>Done</span></div>
+      </div>
+
+      <!-- Data input -->
+      <div class="card">
+        <div class="card-title">1 · Dataset</div>
+        <div class="row2">
+          <div>
+            <label>Upload CSV</label>
+            <div class="upload-zone" id="uploadZone" onclick="document.getElementById('csvFile').click()">
+              <input type="file" id="csvFile" accept=".csv" onchange="handleCSV(this)"/>
+              <div id="uploadLabel">Click or drag a CSV file here</div>
+            </div>
+          </div>
+          <div>
+            <label>Target column</label>
+            <select id="targetCol" disabled></select>
+
+            <label>Domain context</label>
+            <textarea id="domainCtx" rows="3" placeholder="Describe the problem domain for the LLM…"></textarea>
+          </div>
+        </div>
+        <div id="csvPreview" style="margin-top:12px;display:none">
+          <div class="card-title">Preview (first 5 rows)</div>
+          <div class="tbl-wrap" id="previewTable"></div>
+        </div>
+      </div>
+
+      <!-- Instance selector -->
+      <div class="card">
+        <div class="card-title">2 · Test Instance</div>
+        <div class="row">
+          <div>
+            <label>Test split fraction</label>
+            <input type="number" id="testSplit" value="0.2" min="0.05" max="0.5" step="0.05"/>
+          </div>
+          <div>
+            <label>Instance index (into test set)</label>
+            <input type="number" id="instanceIdx" value="0" min="0" step="1"/>
+          </div>
+          <div>
+            <label>Random seed (split)</label>
+            <input type="number" id="dataSeed" value="42" step="1"/>
+          </div>
+        </div>
+      </div>
+
+      <div id="runError" class="alert alert-err" style="display:none"></div>
+
+      <div class="btn-group">
+        <button class="btn btn-primary" id="btnRun" onclick="runPipeline()">
+          ▶ Run Full Pipeline
+        </button>
+        <span id="runSpinner" style="display:none"><span class="spinner"></span> Running…</span>
+      </div>
+
+      <div id="runLog" class="log-box" style="margin-top:14px;display:none"></div>
+    </div>
+
+    <!-- ════════════════════════ RESULTS PAGE ════════════════════════ -->
+    <div class="page" id="page-results">
+      <h2>Pipeline Results</h2>
+      <div id="noResults" class="alert alert-info">Run the pipeline first to see results here.</div>
+
+      <!-- SR -->
+      <div class="card" id="res-sr" style="display:none">
+        <div class="card-title">Symbolic Regression</div>
+        <div class="metrics" id="res-sr-metrics"></div>
+        <label>Expression</label>
+        <pre id="res-expr"></pre>
+      </div>
+
+      <!-- Global explanation -->
+      <div class="card" id="res-global" style="display:none">
+        <div class="card-title">Global Explanation (ECXAI Refinement Loop)</div>
+        <div class="metrics" id="res-global-metrics"></div>
+        <div style="margin-bottom:10px">
+          <div class="card-title" style="margin-bottom:8px">Delta per complexity level</div>
+          <div id="res-deltas"></div>
+        </div>
+        <label>Explanation</label>
+        <div class="explanation-box" id="res-global-text"></div>
+      </div>
+
+      <!-- SHAP -->
+      <div class="card" id="res-shap" style="display:none">
+        <div class="card-title">SHAP Feature Importance</div>
+        <div class="row2">
+          <div>
+            <h3>Local (instance)</h3>
+            <div class="barchart" id="res-shap-local"></div>
+          </div>
+          <div>
+            <h3>Global (mean |SHAP|)</h3>
+            <div class="barchart" id="res-shap-global"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Prototypes -->
+      <div class="card" id="res-protos" style="display:none">
+        <div class="card-title">Nearest Prototypes</div>
+        <div class="proto-grid" id="res-proto-grid"></div>
+      </div>
+
+      <!-- Local explanation -->
+      <div class="card" id="res-local" style="display:none">
+        <div class="card-title">Local Explanation (SIMPACT-X)</div>
+        <div class="metrics" id="res-local-metrics"></div>
+        <label>Explanation</label>
+        <div class="explanation-box" id="res-local-text"></div>
+        <div id="res-ef" style="margin-top:14px;display:none">
+          <div class="card-title">Explanation Fidelity</div>
+          <div class="metrics" id="res-ef-metrics"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ════════════════════════ HEALTH PAGE ════════════════════════ -->
+    <div class="page" id="page-health">
+      <h2>Service Health</h2>
+      <div class="card">
+        <div class="card-title">Status</div>
+        <div id="healthDetail">
+          <div class="alert alert-info">Click "Refresh" to check all services.</div>
+        </div>
+        <div class="btn-group">
+          <button class="btn btn-primary" onclick="checkHealth(true)">Refresh</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ════════════════════════ CONFIG PAGE ════════════════════════ -->
+    <div class="page" id="page-config">
+      <h2>Run Configuration</h2>
+      <div class="card">
+        <div class="card-title">Symbolic Regression</div>
+        <div class="row">
+          <div>
+            <label>SR seed</label>
+            <input type="number" id="cfg-sr-seed" value="0" step="1"/>
+          </div>
+          <div>
+            <label>Iterations</label>
+            <input type="number" id="cfg-n-iter" value="40" min="5" max="500" step="5"/>
+          </div>
+          <div>
+            <label>Backend</label>
+            <select id="cfg-backend">
+              <option value="pysr">PySR</option>
+              <option value="operon">PyOperon</option>
+            </select>
+          </div>
+        </div>
+        <div class="row">
+          <div>
+            <label>Parsimony</label>
+            <input type="number" id="cfg-parsimony" value="0.0032" step="0.0001"/>
+          </div>
+          <div>
+            <label>Max size</label>
+            <input type="number" id="cfg-maxsize" value="20" min="5" max="60"/>
+          </div>
+          <div>
+            <label>Populations</label>
+            <input type="number" id="cfg-populations" value="15" min="5" max="50"/>
+          </div>
+        </div>
+        <label>Binary operators (comma-separated)</label>
+        <input type="text" id="cfg-binary-ops" value="+,-,*,/"/>
+        <label>Unary operators (comma-separated, leave blank for none)</label>
+        <input type="text" id="cfg-unary-ops" value=""/>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Pipeline</div>
+        <div class="row">
+          <div>
+            <label>Prototypes k</label>
+            <input type="number" id="cfg-n-proto" value="3" min="1" max="10"/>
+          </div>
+          <div>
+            <label>Top-k SHAP</label>
+            <input type="number" id="cfg-top-k" value="3" min="1" max="10"/>
+          </div>
+          <div>
+            <label>Local max rounds</label>
+            <input type="number" id="cfg-max-rounds" value="3" min="1" max="5"/>
+          </div>
+        </div>
+        <div class="row">
+          <div>
+            <label>EF Validator</label>
+            <select id="cfg-ef-val">
+              <option value="true">Enabled</option>
+              <option value="false">Disabled</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div class="btn-group">
+        <button class="btn btn-primary" onclick="saveConfig()">Save Config</button>
+        <button class="btn btn-secondary" onclick="resetConfig()">Reset to defaults</button>
+      </div>
+      <div id="cfg-saved" class="alert alert-ok" style="display:none;margin-top:10px">Config saved.</div>
+    </div>
+
+  </main>
+</div>
+
+<script src="/ui/app.js"></script>
+</body>
+</html>

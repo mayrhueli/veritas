@@ -8,7 +8,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 COPY pyproject.toml .
 COPY veritas/   veritas/
-COPY interfaces/ interfaces/
+COPY veritas/interfaces/ interfaces/
 COPY config/    config/
 
 RUN pip install --no-cache-dir -e "."

@@ -4,7 +4,7 @@
 
 <img src="docs/logo.png" class="dark-light" align="left" width="200px" style="padding: 5px 20px 10px 20px;"/>
 
-veritas chains symex (global SR explanation) and simpactx (local SHAP explanation)
+veritas chains [symex](https://github.com/mayrhueli/symex) (global SR explanation) and [simpactx](https://github.com/mayrhueli/simpact-x) (local SHAP explanation)
 into a single end-to-end pipeline via HTTP. It also serves the built-in web UI
 for interactive use and owns the docker-compose setup for the full system.
 
