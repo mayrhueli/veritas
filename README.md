@@ -273,3 +273,13 @@ rows = run_ablation(tasks, client=client)
 Output CSV schema: `dataset, condition, repeat_idx, instance_idx,
 ef_composite, ef_direction_accuracy, ef_top_k_coverage, ef_rank_correlation,
 critic_score, rounds_used, converged, latency_s`
+
+## Citing
+
+If you are using VERITAS please cite:
+```
+TODO 
+Elisabeth Mayrhuber, Ting Hu, and Stephan Winkler
+JOURNAL PAPER (maybe vorher arxiv)
+DOI: 12.3456/cool-stuff TODO!
+```
