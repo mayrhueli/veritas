@@ -1,0 +1,73 @@
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+jobs:
+  lint:
+    name: pylint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install
+        # [local] extra (symex + simpactx) is not available from PyPI for an
+        # independent repo — install the base package only for linting.
+        run: pip install -e ".[dev]" pylint
+      - name: Lint
+        # E0401: symex / simpactx are guarded behind a try/except ImportError in
+        # pipeline/run_instance.py — that's intentional.  Suppress import-error
+        # false positives for all third-party packages, keep logic error checks.
+        run: pylint veritas --disable=E0401 --disable=C,R,W
+
+  test:
+    name: pytest (Python ${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+      - name: Install
+        # Core install only — no [local] extra.  Tests that need the in-process
+        # pipeline (run_instance, benchmark) are skipped automatically because
+        # the try/except ImportError in run_instance.py raises at import time;
+        # those test files guard the import with pytest.importorskip() or
+        # skipif(importlib.util.find_spec("symex") is None).
+        run: pip install -e ".[dev]"
+      - name: Test
+        run: pytest tests/ -v --tb=short
+
+  test-local-pipeline:
+    name: pytest · local pipeline
+    runs-on: ubuntu-latest
+    # This job runs only when the [local] extra can be satisfied — i.e., when
+    # symex and simpactx are published to PyPI (or installed from git).  Pin the
+    # git refs below once the repos are live; until then this job is manually
+    # triggered or skipped.
+    if: ${{ vars.ENABLE_LOCAL_PIPELINE_TESTS == 'true' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install symex + simpactx from git
+        # Replace these URLs with the real repo refs once the repos are split.
+        run: |
+          pip install "git+${{ vars.SYMEX_REPO_URL }}#egg=symex"
+          pip install "git+${{ vars.SIMPACTX_REPO_URL }}#egg=simpactx"
+      - name: Install veritas with local extra
+        run: pip install -e ".[dev,local]"
+      - name: Test (full suite including local pipeline)
+        run: pytest tests/ -v --tb=short
