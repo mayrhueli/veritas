@@ -66,7 +66,6 @@ class EFResponse(BaseModel):
 class LocalExplainResponse(BaseModel):
     explanation: str
     ef: Optional[EFResponse]
-    critic_score: float
     rounds_used: int
     converged: bool
     latency_s: float
@@ -122,7 +121,6 @@ class LocalExplainRequest(BaseModel):
     sr_explanation: Optional[str] = None
     prototypes: list[PrototypeItem] = []
     use_validator: bool = True
-    use_critic: bool = True
     max_rounds: int = 3
     top_k: int = 3
 
@@ -142,7 +140,6 @@ class RunConfig(BaseModel):
     backend: str = "pysr"
     n_prototypes: int = 3
     use_ef_validator: bool = True
-    use_critic: bool = True
     local_max_rounds: int = 3
     top_k_shap: int = 3
 
@@ -178,7 +175,6 @@ class RunResponse(BaseModel):
     # Local explanation (simpactx)
     local_explanation: str
     local_ef: Optional[EFResponse]
-    local_critic_score: float
     local_rounds_used: int
     local_converged: bool
     local_latency_s: float

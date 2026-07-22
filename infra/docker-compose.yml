@@ -1,0 +1,174 @@
+version: "3.9"
+
+# ── docker-compose is the responsibility of veritas (the orchestrator).
+# Build contexts point to each module's own directory — each module has
+# its own Dockerfile and pyproject.toml, as if they were separate repos.
+#
+# Directory layout relative to this file (veritas/infra/):
+#   ../../symex/     ← symex module root
+#   ../../simpactx/  ← simpactx module root
+#   ../              ← veritas module root
+
+services:
+
+  # ════════════════════════════════════════════════════════════════════════════
+  # Ollama LLM containers
+  # ════════════════════════════════════════════════════════════════════════════
+
+  explainer:
+    image: ollama/ollama:latest
+    container_name: veritas-explainer
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama-explainer-data:/root/.ollama
+      - ./llm/explainer/Modelfile:/modelfiles/Modelfile:ro
+    environment:
+      - OLLAMA_HOST=0.0.0.0
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:11434/api/tags"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    restart: unless-stopped
+
+  validator:
+    image: ollama/ollama:latest
+    container_name: veritas-validator
+    ports:
+      - "11435:11434"
+    volumes:
+      - ollama-validator-data:/root/.ollama
+      - ./llm/validator/Modelfile:/modelfiles/Modelfile:ro
+    environment:
+      - OLLAMA_HOST=0.0.0.0
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:11434/api/tags"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    restart: unless-stopped
+
+  local-llm:
+    image: ollama/ollama:latest
+    container_name: veritas-local-llm
+    ports:
+      - "11436:11434"
+    volumes:
+      - ollama-local-data:/root/.ollama
+      - ./llm/local/Modelfile:/modelfiles/Modelfile:ro
+    environment:
+      - OLLAMA_HOST=0.0.0.0
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:11434/api/tags"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    restart: unless-stopped
+
+  # ════════════════════════════════════════════════════════════════════════════
+  # symex-api  (build context: ../../symex/)
+  # Talks to: explainer:11434, validator:11434
+  # ════════════════════════════════════════════════════════════════════════════
+
+  symex-api:
+    build:
+      context: ../../symex
+      dockerfile: Dockerfile
+    container_name: veritas-symex-api
+    ports:
+      - "8000:8000"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      - EXPLAINER_BASE_URL=http://explainer:11434
+      - VALIDATOR_BASE_URL=http://validator:11434
+      - EXPLAINER_MODEL=${EXPLAINER_MODEL:-llama3-explainer}
+      - VALIDATOR_MODEL=${VALIDATOR_MODEL:-llama3-validator}
+      - JULIA_NUM_THREADS=1
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    depends_on:
+      explainer:
+        condition: service_healthy
+      validator:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # ════════════════════════════════════════════════════════════════════════════
+  # simpactx-api  (build context: ../../simpactx/)
+  # Talks to: local-llm:11434
+  # ════════════════════════════════════════════════════════════════════════════
+
+  simpactx-api:
+    build:
+      context: ../../simpactx
+      dockerfile: Dockerfile
+    container_name: veritas-simpactx-api
+    ports:
+      - "8001:8001"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      - LOCAL_LLM_BASE_URL=http://local-llm:11434
+      - LOCAL_LLM_MODEL=${LOCAL_LLM_MODEL:-llama3-local}
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8001/health"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    depends_on:
+      local-llm:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # ════════════════════════════════════════════════════════════════════════════
+  # veritas-api  (build context: ../)
+  # Orchestrator + Web UI — talks to symex-api and simpactx-api via HTTP only
+  # ════════════════════════════════════════════════════════════════════════════
+
+  veritas-api:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    container_name: veritas-api
+    ports:
+      - "8002:8002"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      - SYMEX_API_URL=http://symex-api:8000
+      - SIMPACTX_API_URL=http://simpactx-api:8001
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8002/health"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    depends_on:
+      symex-api:
+        condition: service_healthy
+      simpactx-api:
+        condition: service_healthy
+    volumes:
+      - ../config:/app/config:ro
+    restart: unless-stopped
+
+  # Web UI is served directly by veritas-api at http://localhost:8002
+  # No separate UI container needed.
+
+volumes:
+  ollama-explainer-data:
+  ollama-validator-data:
+  ollama-local-data:

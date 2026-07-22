@@ -1,11 +1,9 @@
 """Ablation study (paper Table 4).
 
 Conditions:
-  1. full         — complete SIMPACT-X pipeline
-  2. no_critic    — critic agent removed
-  3. no_validator — EF gate removed (EF still computed post-hoc for reporting)
-  4. single_pass  — regeneration loop limited to 1 round
-  5. single_llm   — one LLM plays every role (no specialisation)
+  1. full          — complete SIMPACT-X pipeline (EF gate + multi-round)
+  2. no_validator  — EF gate removed (EF still computed post-hoc for reporting)
+  3. single_pass   — regeneration loop limited to 1 round (no retry)
 
 Every agent must earn its place empirically: report the EF delta attributable
 to each component, with mean and std over n_repeats runs per condition.
@@ -24,32 +22,26 @@ from veritas.http_clients import SimpactxClient
 from veritas.schemas import EFRequest, EFResponse, LocalExplainRequest, PrototypeItem
 
 # Mirrors simpactx defaults — kept here so veritas does not import simpactx.
-EF_THRESHOLD: float = 0.6
-CRITIC_THRESHOLD: float = 0.6
+EF_THRESHOLD: float = 0.7
 MAX_ROUNDS: int = 3
 
 
 class AblationCondition(str, Enum):
     FULL = "full"
-    NO_CRITIC = "no_critic"
     NO_VALIDATOR = "no_validator"
     SINGLE_PASS = "single_pass"
-    SINGLE_LLM = "single_llm"
 
 
 @dataclass(frozen=True)
 class AblationSettings:
-    use_critic: bool
     use_validator: bool
     max_rounds: int
 
 
 _SETTINGS: dict[AblationCondition, AblationSettings] = {
-    AblationCondition.FULL:         AblationSettings(True,  True,  MAX_ROUNDS),
-    AblationCondition.NO_CRITIC:    AblationSettings(False, True,  MAX_ROUNDS),
-    AblationCondition.NO_VALIDATOR: AblationSettings(True,  False, MAX_ROUNDS),
-    AblationCondition.SINGLE_PASS:  AblationSettings(True,  True,  1),
-    AblationCondition.SINGLE_LLM:   AblationSettings(True,  True,  MAX_ROUNDS),
+    AblationCondition.FULL:         AblationSettings(True,  MAX_ROUNDS),
+    AblationCondition.NO_VALIDATOR: AblationSettings(False, MAX_ROUNDS),
+    AblationCondition.SINGLE_PASS:  AblationSettings(True,  1),
 }
 
 
@@ -76,7 +68,7 @@ class ExplanationTask:
 ABLATION_CSV_FIELDNAMES = [
     "dataset", "condition", "repeat_idx", "instance_idx",
     "ef_composite", "ef_direction_accuracy", "ef_top_k_coverage",
-    "ef_rank_correlation", "critic_score", "rounds_used", "converged",
+    "ef_rank_correlation", "rounds_used", "converged",
     "latency_s",
 ]
 
@@ -89,10 +81,8 @@ def run_ablation(
 ) -> list[dict]:
     """Run all conditions x repeats for every task via simpactx HTTP API.
 
-    For NO_VALIDATOR EF is not used as a gate but is always computed
-    post-hoc via POST /ef for reporting.  For SINGLE_LLM the same endpoint
-    is called — the single-LLM specialisation is a server-side concern
-    controlled by use_critic=True and the simpactx LLM configuration.
+    For NO_VALIDATOR, EF is not used as a gate but is always computed
+    post-hoc via POST /ef for reporting.
     """
     if conditions is None:
         conditions = list(AblationCondition)
@@ -113,7 +103,6 @@ def run_ablation(
                     sr_explanation=task.sr_explanation,
                     prototypes=task.prototypes,
                     use_validator=settings.use_validator,
-                    use_critic=settings.use_critic,
                     max_rounds=settings.max_rounds,
                     top_k=task.top_k,
                 )
@@ -139,7 +128,6 @@ def run_ablation(
                     "ef_direction_accuracy": ef.direction_accuracy if ef else None,
                     "ef_top_k_coverage": ef.top_k_coverage if ef else None,
                     "ef_rank_correlation": ef.rank_correlation if ef else None,
-                    "critic_score": result.critic_score,
                     "rounds_used": result.rounds_used,
                     "converged": result.converged,
                     "latency_s": result.latency_s,

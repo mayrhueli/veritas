@@ -102,7 +102,6 @@ class SimpactxClient:
         return LocalExplainResponse(
             explanation=data["explanation"],
             ef=EFResponse(**ef_data) if ef_data else None,
-            critic_score=data["critic_score"],
             rounds_used=data["rounds_used"],
             converged=data["converged"],
             latency_s=data["latency_s"],

@@ -1,11 +1,11 @@
-"""Paper figures — both ECXAI (SR refinement) and SIMPACT-X (full pipeline).
+"""Paper figures — both symex (SR refinement) and SIMPACT-X (full pipeline).
 
 Rendering rules (see CLAUDE.md): plain ASCII tick labels only — no Unicode
 subscripts, no LaTeX math.  Legends sit below the plot area via
 bbox_to_anchor=(0.5, -0.32), loc="upper center".
 
-ECXAI figures (from benchmark CSV):
-  fig_cumulative_pass_rate   — Fig 2 in the ECXAI paper
+symex figures (from benchmark CSV):
+  fig_cumulative_pass_rate   — Fig 2 in the symex paper
   fig_c_star_boxplot         — Fig 4
   fig_sr_vs_explanation_complexity — Fig 5 (scatter SR nodes vs c*)
   fig_variance_decomposition — Fig 6 (SR-var vs LLM-var)
@@ -27,7 +27,6 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 from scipy.stats import pearsonr
-from collections import defaultdict
 
 
 def fig_mf_bar(
@@ -139,10 +138,7 @@ def ef_coefficient_of_variation(ef_per_dataset: dict[str, float]) -> float:
     return float(values.std() / mean)
 
 
-# ── ECXAI figures ──────────────────────────────────────────────────────────────
-
-_LEVELS = ["c0\ntrend", "c1\ndir.", "c2\nmag.", "c3\ninter.", "c4\nfull"]
-_LEVEL_KEYS = ["delta_c0", "delta_c1", "delta_c2", "delta_c3", "delta_c4"]
+# ── symex figures ──────────────────────────────────────────────────────────────
 
 
 def fig_cumulative_pass_rate(
@@ -150,7 +146,7 @@ def fig_cumulative_pass_rate(
     path: str | Path,
     tau: float | None = None,
 ) -> Path:
-    """ECXAI Fig 2: cumulative pass rate per dataset x complexity level.
+    """symex Fig 2: cumulative pass rate per dataset x complexity level.
 
     A run "passes at level c" when it converged with c_star == c.
     The cumulative curve shows the fraction that has passed at or before c.
@@ -160,6 +156,7 @@ def fig_cumulative_pass_rate(
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
 
+    from collections import defaultdict
     by_dataset: dict[str, list[dict]] = defaultdict(list)
     for row in rows:
         by_dataset[row["dataset"]].append(row)
@@ -198,10 +195,11 @@ def fig_cumulative_pass_rate(
 
 
 def fig_c_star_boxplot(rows: list[dict], path: str | Path) -> Path:
-    """ECXAI Fig 4: boxplot + strip of c* per dataset (converged runs only)."""
+    """symex Fig 4: boxplot + strip of c* per dataset (converged runs only)."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
 
+    from collections import defaultdict
     by_dataset: dict[str, list[int]] = defaultdict(list)
     for row in rows:
         if row.get("converged") and int(row.get("c_star", -1)) >= 0:
@@ -235,7 +233,7 @@ def fig_c_star_boxplot(rows: list[dict], path: str | Path) -> Path:
 
 
 def fig_sr_vs_explanation_complexity(rows: list[dict], path: str | Path) -> tuple[Path, float]:
-    """ECXAI Fig 5: scatter of SR node count vs c* (converged runs only).
+    """symex Fig 5: scatter of SR node count vs c* (converged runs only).
     Returns (path, pearson_r) — paper reports r=0.28."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -293,7 +291,7 @@ def fig_variance_decomposition(
     variance_dict: dict[str, dict],
     path: str | Path,
 ) -> Path:
-    """ECXAI Fig 6: grouped bar of SR-variance vs LLM-variance per dataset.
+    """symex Fig 6: grouped bar of SR-variance vs LLM-variance per dataset.
 
     variance_dict: output of evaluation.variance_decomposition().
     """

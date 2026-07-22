@@ -67,7 +67,7 @@ def health() -> dict:
 
 @app.post("/run", response_model=RunResponse)
 def run_endpoint(body: RunRequest) -> RunResponse:
-    """Full VERITAS pipeline: SR fit → ECXAI global explanation → SHAP →
+    """Full VERITAS pipeline: SR fit → symex global explanation → SHAP →
     prototypes → SIMPACT-X local explanation."""
     cfg = body.run_config
     X_test_list = body.X_test
@@ -89,7 +89,7 @@ def run_endpoint(body: RunRequest) -> RunResponse:
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"symex /fit failed: {exc}") from exc
 
-    # ── 2. Global SR explanation (ECXAI) ───────────────────────────────────────
+    # ── 2. Global SR explanation (symex refinement loop) ───────────────────────────────────────
     explain_req = SRExplainRequest(
         expression_str=sr.expression_str,
         feature_names=sr.feature_names,
@@ -156,7 +156,6 @@ def run_endpoint(body: RunRequest) -> RunResponse:
         sr_explanation=sr_explanation,
         prototypes=prototypes,
         use_validator=cfg.use_ef_validator,
-        use_critic=cfg.use_critic,
         max_rounds=cfg.local_max_rounds,
         top_k=cfg.top_k_shap,
     )
@@ -185,7 +184,6 @@ def run_endpoint(body: RunRequest) -> RunResponse:
         prototypes=prototypes,
         local_explanation=local.explanation,
         local_ef=local.ef,
-        local_critic_score=local.critic_score,
         local_rounds_used=local.rounds_used,
         local_converged=local.converged,
         local_latency_s=local.latency_s,

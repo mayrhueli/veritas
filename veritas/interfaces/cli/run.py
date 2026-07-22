@@ -1,10 +1,13 @@
 """
-CLI entry point: python -m veritas  or  veritas (after pip install -e .)
+CLI entry point: python -m veritas  or  veritas (after pip install -e '.[local]')
 
 Subcommands:
   veritas explain    --dataset <name> [--instance <idx>] [--config <yaml>]
   veritas benchmark  --dataset <name> [--sr-fits N] [--llm-runs N] [--csv <path>]
   veritas health     (check all LLM containers)
+
+Requires the [local] extra:
+  pip install -e 'veritas/.[local]'
 """
 from __future__ import annotations
 
@@ -12,9 +15,27 @@ import argparse
 import sys
 from pathlib import Path
 
-
-DEFAULT_CONFIG = Path("config/dataset_specs.yaml")
+# Config lives at <veritas-repo-root>/config/dataset_specs.yaml.
+# Resolve relative to this file so the CLI works from any working directory.
+# File is at veritas/veritas/interfaces/cli/run.py → parents[3] = veritas/
+_REPO_ROOT = Path(__file__).resolve().parents[3]
+DEFAULT_CONFIG = _REPO_ROOT / "config" / "dataset_specs.yaml"
 DEFAULT_OUTPUT = Path("data/results/benchmark.csv")
+
+
+def _require_local() -> None:
+    """Raise a clear error when the [local] extra is not installed."""
+    try:
+        import symex  # noqa: F401
+        import simpactx  # noqa: F401
+    except ImportError:
+        print(
+            "ERROR: The veritas CLI requires the [local] extra.\n"
+            "Install it with:  pip install -e 'veritas/.[local]'\n"
+            "(This installs symex and simpactx as Python packages in the same env.)",
+            file=sys.stderr,
+        )
+        sys.exit(1)
 
 
 def _build_clients():
@@ -28,6 +49,7 @@ def _build_clients():
 
 
 def cmd_health(_args) -> int:
+    _require_local()
     from symex.llm.health import check_all
     print("Checking LLM containers …")
     results = check_all(exit_on_failure=False)
@@ -36,6 +58,7 @@ def cmd_health(_args) -> int:
 
 
 def cmd_explain(args) -> int:
+    _require_local()
     from symex.sr.dataset_spec import get_spec
     from veritas.pipeline.run_instance import run_instance_from_spec
 
@@ -56,7 +79,7 @@ def cmd_explain(args) -> int:
     print(result.sr_expression)
     print(f"\nR²(test)={result.r2_test:.4f}  complexity={result.sr_complexity}")
 
-    print("\n── SR explanation (c*={}) — ECXAI ────────────".format(result.c_star))
+    print("\n── SR explanation (c*={}) — symex ────────────".format(result.c_star))
     print(result.sr_explanation)
     print(f"converged={result.sr_converged}  latency={result.sr_latency_s:.1f}s")
 
@@ -72,6 +95,7 @@ def cmd_explain(args) -> int:
 
 
 def cmd_benchmark(args) -> int:
+    _require_local()
     from symex.sr.dataset_spec import get_spec, load_dataset_specs
     from veritas.pipeline.benchmark import BenchmarkConfig, run_benchmark
     from veritas.pipeline.evaluation import write_csv
@@ -105,7 +129,7 @@ def cmd_benchmark(args) -> int:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="veritas",
-        description="VERITAS — Explainable symbolic regression pipeline (ECXAI + SIMPACT-X)",
+        description="VERITAS — Explainable symbolic regression pipeline (symex + SIMPACT-X)",
     )
     sub = parser.add_subparsers(dest="command", required=True)
 

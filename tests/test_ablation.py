@@ -12,84 +12,90 @@ from veritas.pipeline.ablation import (
 
 
 class TestConditionSettings:
-    def test_all_five_paper_conditions_exist(self):
+    def test_three_conditions_exist(self):
         assert {c.value for c in AblationCondition} == {
-            "full", "no_critic", "no_validator", "single_pass", "single_llm",
+            "full", "no_validator", "single_pass",
         }
 
-    def test_full_uses_everything(self):
+    def test_full_uses_validator_and_multi_round(self):
         s = settings_for(AblationCondition.FULL)
-        assert s.use_critic and s.use_validator and s.max_rounds > 1
-        assert not s.single_llm
-
-    def test_no_critic_removes_only_the_critic(self):
-        s = settings_for(AblationCondition.NO_CRITIC)
-        assert not s.use_critic
         assert s.use_validator and s.max_rounds > 1
 
     def test_no_validator_removes_only_the_ef_gate(self):
         s = settings_for(AblationCondition.NO_VALIDATOR)
         assert not s.use_validator
-        assert s.use_critic
+        assert s.max_rounds > 1
 
     def test_single_pass_disables_regeneration(self):
         assert settings_for(AblationCondition.SINGLE_PASS).max_rounds == 1
-
-    def test_single_llm_keeps_all_components_but_one_model(self):
-        s = settings_for(AblationCondition.SINGLE_LLM)
-        assert s.single_llm
-        assert s.use_critic and s.use_validator
+        assert settings_for(AblationCondition.SINGLE_PASS).use_validator
 
 
 class TestCSVSchema:
     def test_fieldnames_are_static_and_complete(self):
-        # Static fieldnames per CLAUDE.md — never rows[0].keys().
         for required in ["dataset", "condition", "repeat_idx", "ef_composite",
-                         "critic_score", "rounds_used", "converged"]:
+                         "rounds_used", "converged"]:
             assert required in ABLATION_CSV_FIELDNAMES
+
+    def test_critic_score_not_in_fieldnames(self):
+        assert "critic_score" not in ABLATION_CSV_FIELDNAMES
 
 
 class TestRunAndSummarize:
-    def _stub_clients(self):
+    def _stub_client(self):
+        """Minimal SimpactxClient stub — implements only explain() and compute_ef()."""
         from types import SimpleNamespace
+        from veritas.schemas import EFResponse, LocalExplainResponse
 
-        good_text = ("Higher bmi increases the prediction, while higher age "
-                     "decreases it.")
-        good_critic = '{"score": 0.9, "issues": [], "suggestion": null}'
+        good_ef = EFResponse(
+            direction_accuracy=0.9,
+            top_k_coverage=1.0,
+            rank_correlation=0.8,
+            composite=0.9,
+            k=2,
+            wrong_direction_features=[],
+            missing_top_k_features=[],
+        )
 
-        class Stub:
-            def __init__(self, text):
-                self.text = text
+        class StubClient:
+            def explain(self, req):
+                ef = good_ef if req.use_validator else None
+                return LocalExplainResponse(
+                    explanation="bmi increases, age decreases.",
+                    ef=ef,
+                    rounds_used=1,
+                    converged=True,
+                    latency_s=0.01,
+                )
 
-            def generate(self, prompt):
-                return SimpleNamespace(text=self.text)
+            def compute_ef(self, req):
+                return good_ef
 
-        return Stub(good_text), Stub(good_critic)
+        return StubClient()
 
     def test_run_ablation_produces_schema_complete_rows(self):
-        explainer, critic = self._stub_clients()
+        client = self._stub_client()
         task = ExplanationTask(
             dataset="unit_test", instance_idx=0,
             shap_local={"bmi": 1.0, "age": -0.5},
             feature_names=["bmi", "age"],
             domain_context="ctx",
         )
-        rows = run_ablation([task], explainer, critic, n_repeats=2)
+        rows = run_ablation([task], client, n_repeats=2)
         assert len(rows) == 2 * len(AblationCondition)
         for row in rows:
             assert set(ABLATION_CSV_FIELDNAMES) <= set(row.keys())
-            # EF must be reported even under no_validator (post-hoc).
             assert 0.0 <= row["ef_composite"] <= 1.0
 
     def test_summary_reports_delta_vs_full(self):
-        explainer, critic = self._stub_clients()
+        client = self._stub_client()
         task = ExplanationTask(
             dataset="unit_test", instance_idx=0,
             shap_local={"bmi": 1.0, "age": -0.5},
             feature_names=["bmi", "age"],
             domain_context="ctx",
         )
-        rows = run_ablation([task], explainer, critic, n_repeats=2)
+        rows = run_ablation([task], client, n_repeats=2)
         summary = summarize_ablation(rows)
         assert "unit_test" in summary
         conditions = summary["unit_test"]

@@ -39,7 +39,7 @@ except ImportError as _e:
 
 @dataclass
 class RunResult:
-    # ── Global SR explanation (ECXAI refinement loop) ─────────────────────────
+    # ── Global SR explanation (symex refinement loop) ─────────────────────────
     sr_expression: str
     sr_explanation: str
     c_star: int
@@ -57,7 +57,6 @@ class RunResult:
     # ── Local explanation (SIMPACT-X regeneration loop) ───────────────────────
     local_explanation: str
     local_ef: Optional[EFResult]
-    local_critic_score: float
     local_rounds_used: int
     local_converged: bool
     local_latency_s: float
@@ -68,7 +67,6 @@ class Clients:
     explainer: OllamaClient   # SR global explanation (explainer container)
     validator: OllamaClient   # SR extraction + numerical check (validator container)
     local: OllamaClient       # local SHAP explanation generation (local-llm container)
-    critic: Optional[OllamaClient] = None  # local explanation critic; falls back to local
 
 
 def run_instance(
@@ -86,14 +84,13 @@ def run_instance(
     backend: SRBackend = "pysr",
     # Local explanation loop config
     use_ef_validator: bool = True,
-    use_critic: bool = True,
     local_max_rounds: int = 3,
     top_k_shap: int = 3,
 ) -> RunResult:
     """
     Full VERITAS pipeline for a single instance.
 
-    Global explanation path (ECXAI):
+    Global explanation path (symex refinement loop):
       1. Fit SR model on (X_train, y_train).
       2. Run complexity-adaptive refinement loop (c0→c4, δ=max|...|, τ=0.02σ_y,
          200 uniform samples) to get a numerically faithful SR explanation.
@@ -101,8 +98,9 @@ def run_instance(
     Local explanation path (SIMPACT-X):
       3. Compute SHAP global (permutation-based) + local (KernelExplainer).
       4. Find k-NN prototypes from training set.
-      5. Run self-correcting regeneration loop with EF validation + critic,
-         using the SR explanation as a mechanistic backbone in the prompt.
+      5. Run self-correcting regeneration loop with EF validation (deterministic).
+         Feedback comes from SHAP ground truth, not from a second LLM.
+         The SR explanation is used as a mechanistic backbone in the prompt.
     """
     # ── 1. SR fit ─────────────────────────────────────────────────────────────
     sr = fit_sr(
@@ -112,7 +110,7 @@ def run_instance(
         seed=sr_seed, n_iterations=n_iterations, backend=backend,
     )
 
-    # ── 2. Global SR explanation via (1+1)-ES refinement loop (ECXAI) ─────────
+    # ── 2. Global SR explanation via (1+1)-ES refinement loop (symex refinement loop) ─────────
     tau = adaptive_tau(y_train)
     X_val = sample_uniform_validation_grid(X_train, n=200)
     refinement: RefinementResult = refinement_loop(
@@ -146,21 +144,18 @@ def run_instance(
     # ── 5. Local explanation via self-correcting regeneration loop ─────────────
     predicted_value = float(evaluate_expr(sr.sympy_expr, X_test[[instance_idx]], feature_names)[0])
     instance_values = {name: float(instance_vec[i]) for i, name in enumerate(feature_names)}
-    critic_client = clients.critic if clients.critic is not None else clients.local
 
     local: RegenerationResult = regeneration_loop(
         shap_local=shap_result.local_values,
         feature_names=feature_names,
         domain_context=spec.domain_context,
         explainer=clients.local,
-        critic_client=critic_client if use_critic else None,
         instance_values=instance_values,
         predicted_value=predicted_value,
         use_validator=use_ef_validator,
-        use_critic=use_critic,
         max_rounds=local_max_rounds,
         top_k=top_k_shap,
-        # Bridge: ECXAI global SR explanation as mechanistic backbone for SIMPACT-X
+        # Bridge: symex global SR explanation as mechanistic backbone for SIMPACT-X
         sr_explanation=refinement.explanation if refinement.converged else None,
         prototypes=prototypes,
     )
@@ -179,7 +174,6 @@ def run_instance(
         prototypes=prototypes,
         local_explanation=local.explanation,
         local_ef=local.ef,
-        local_critic_score=local.critic_score,
         local_rounds_used=local.rounds_used,
         local_converged=local.converged,
         local_latency_s=local.latency_s,

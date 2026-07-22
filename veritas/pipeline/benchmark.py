@@ -1,9 +1,9 @@
-"""ECXAI benchmark grid (local installation).
+"""symex benchmark grid (local installation).
 
 Requires: pip install veritas[local]   (pulls in symex + simpactx)
 
 Runs n_sr_fits × n_llm_runs for a single dataset and returns CSV-schema rows.
-Only the ECXAI refinement loop (symex) is benchmarked here; see run_instance.py
+Only the symex refinement loop (symex) is benchmarked here; see run_instance.py
 for the full pipeline including simpactx.
 """
 from __future__ import annotations

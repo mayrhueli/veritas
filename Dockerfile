@@ -7,13 +7,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 COPY pyproject.toml .
-COPY veritas/   veritas/
-COPY veritas/interfaces/ interfaces/
-COPY config/    config/
+COPY veritas/ veritas/
+COPY config/  config/
 
 RUN pip install --no-cache-dir -e "."
 
-HEALTHCHECK --interval=20s --timeout=5s --retries=5 --start-period=30s \
+HEALTHCHECK --interval=20s --timeout=5s --retries=5 --start_period=30s \
     CMD curl -f http://localhost:8002/health || exit 1
 
 EXPOSE 8002
