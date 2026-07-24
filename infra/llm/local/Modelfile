@@ -1,4 +1,4 @@
-FROM llama3.2
+FROM llama3
 
 SYSTEM """
 You are a local explanation generator for the SIMPACT-X pipeline.
