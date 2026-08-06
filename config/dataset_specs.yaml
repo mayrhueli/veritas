@@ -11,7 +11,7 @@
 
 datasets:
 
-  # ── 1. Diabetes (linear baseline) ──────────────────────────────────────────
+  # ── 1. Diabetes (linear baseline) ───────────────────────────────────────────────────────────────────
   - name: diabetes_linear
     description: >
       UCI Diabetes dataset (sklearn). Ten baseline variables, linear
@@ -33,7 +33,7 @@ datasets:
     populations: 15
     target_column: target
 
-  # ── 2. Friedman #1 (nonlinear) ─────────────────────────────────────────────
+  # ── 2. Friedman #1 (nonlinear) ───────────────────────────────────────────────────────────────────
   - name: friedman1_nonlin
     description: >
       Friedman #1 benchmark: y = 10·sin(πx₁x₂) + 20(x₃−0.5)² + 10x₄ + 5x₅.
@@ -53,7 +53,7 @@ datasets:
     populations: 20
     target_column: target
 
-  # ── 3. Friedman #2 (complex) ───────────────────────────────────────────────
+  # ── 3. Friedman #2 (complex) ───────────────────────────────────────────────────────────────────
   - name: friedman2_complex
     description: >
       Friedman #2 benchmark: y = √(x₁² + (x₂·x₃ − 1/(x₂·x₄))²).
@@ -73,7 +73,7 @@ datasets:
     populations: 25
     target_column: target
 
-  # ── 4. Synthetic polynomial ────────────────────────────────────────────────
+  # ── 4. Synthetic polynomial ──────────────────────────────────────────────────────────────────────
   - name: synthetic_poly
     description: >
       Custom synthetic dataset: y = 3x₁³ − 2x₁²x₂ + x₂² + 0.5x₃.
@@ -93,7 +93,7 @@ datasets:
     populations: 20
     target_column: y
 
-  # ── 5. Synthetic trigonometric ─────────────────────────────────────────────
+  # ── 5. Synthetic trigonometric ─────────────────────────────────────────────────────────────────────────
   - name: synthetic_trig
     description: >
       Custom synthetic dataset: y = sin(2πx₁) + cos(πx₂) − 0.5·sin(x₁·x₂).
@@ -113,11 +113,11 @@ datasets:
     populations: 20
     target_column: y
 
-  # ════════════════════════════════════════════════════════════════════════════
+  # ═════════════════════════════════════════════════════════════════════════════
   # SIMPACT-X paper evaluation datasets (MF/EF benchmark, Tables 2-3)
-  # ════════════════════════════════════════════════════════════════════════════
+  # ═════════════════════════════════════════════════════════════════════════════
 
-  # ── 6. California Housing ──────────────────────────────────────────────────
+  # ── 6. California Housing ────────────────────────────────────────────────────────────────────────────
   - name: california_housing
     description: >
       California Housing (sklearn). Median house value from census block
@@ -138,7 +138,7 @@ datasets:
     populations: 15
     target_column: target
 
-  # ── 7. Bike Sharing ─────────────────────────────────────────────────────────
+  # ── 7. Bike Sharing ──────────────────────────────────────────────────────────────────────────────
   - name: bike_sharing
     description: >
       Bike Sharing Demand (OpenML 42712, hourly). Rental counts from weather
@@ -159,7 +159,38 @@ datasets:
     populations: 15
     target_column: count
 
-  # ── 8. Energy Efficiency ────────────────────────────────────────────────────
+  # ── 9. Farrowing (precision livestock — complexity sweep case study) ────────────────
+  - name: farrowing
+    description: >
+      Precision-livestock dataset: accelerometer and farm-management features
+      from 179 sows, predicting remaining time to farrowing (minutes) in the
+      last 48 h before parturition. 80 features, 6864 training instances,
+      grouped by sow. A previously published unconstrained SR model has 559
+      nodes (tree depth 19, 18 active features) — used here as the
+      complexity-sweep baseline.
+    source: csv
+    csv_path: data/farrowing.csv
+    group_column: sow_id
+    time_column: null       # set to timestamp column to enable time-series windowing
+    window_size: null       # null = flat load; set an int to enable sliding windows
+    window_step: 1
+    n_samples: null
+    noise_std: 0.0
+    domain_context: >
+      Precision-livestock dataset predicting remaining time to farrowing in
+      minutes. Features are derived from accelerometer readings (lying, standing,
+      walking, eating, drinking) and farm-management records for gestating sows.
+      Activity changes in the last 48 h before parturition are the primary
+      predictors; sow-level grouping must be preserved across train/test splits
+      to avoid data leakage.
+    pysr_binary_ops: ["+", "-", "*"]
+    pysr_unary_ops: ["square", "abs"]
+    pysr_parsimony: 0.03
+    pysr_maxsize: 20
+    populations: 20
+    target_column: minutes_to_farrowing
+
+  # ── 8. Energy Efficiency ──────────────────────────────────────────────────────────────────────────────
   - name: energy_efficiency
     description: >
       UCI Energy Efficiency (ENB2012). Heating load from building geometry.
@@ -181,27 +212,3 @@ datasets:
     pysr_maxsize: 15
     populations: 15
     target_column: Y1
-
-  # ── 9. COMPAS ───────────────────────────────────────────────────────────────
-  - name: compas
-    description: >
-      COMPAS two-years (OpenML 42192). Recidivism risk decile score.
-      Known to induce spurious correlations — expected to show the lowest
-      rho_rank (SHAP vs permutation importance divergence). This is the
-      empirical grounding of the MF-prerequisite claim.
-    source: openml
-    openml_id: 42192
-    drop_columns: ["v_decile_score", "decile_score.1", "score_text", "v_score_text"]
-    n_samples: 2000
-    noise_std: 0.0
-    domain_context: >
-      Criminal-justice dataset predicting the COMPAS recidivism risk decile
-      score from demographic and criminal-history features such as age and
-      prior offence counts. Interpret with care: the model may learn spurious
-      correlations, and attributions reflect the model, not causal reality.
-    pysr_binary_ops: ["+", "-", "*"]
-    pysr_unary_ops: ["square", "abs"]
-    pysr_parsimony: 0.05
-    pysr_maxsize: 10
-    populations: 15
-    target_column: decile_score

@@ -1,0 +1,85 @@
+# Farrowing prediction benchmark — all data and experiment settings.
+#
+# The CSV data files are NOT included in this repository (proprietary livestock data).
+#
+# Two data sources are supported — set data.source accordingly:
+#
+#   source: preprocessed  (default)
+#     A single merged CSV that already contains computed time features
+#     (rolling means, slopes) plus static farm-management columns.
+#     Point data.csv_path at this file.
+#
+#   source: raw
+#     One CSV per sow with raw 1-minute accelerometer data (filename = sow ID).
+#     Point data.raw_data_dir at the directory and data.meta_csv_path at the
+#     farm-management meta CSV. Feature engineering runs on the fly.
+#
+# Minimal usage
+# -------------
+#   from veritas.pipeline.farrowing import FarrowingSettings, load_farrowing_data
+#   settings = FarrowingSettings.from_yaml()
+#   X, y, feature_names, groups = load_farrowing_data(settings)
+#
+# Paper sweep (one call, either source):
+#   from veritas.pipeline.farrowing import run_farrowing_sweep
+#   rows = run_farrowing_sweep(settings, clients, output_csv="results/sweep.csv")
+
+# ── Data source ──────────────────────────────────────────────────────────────────────────────
+
+data:
+  source: preprocessed          # "preprocessed" | "raw"
+
+  # ── Preprocessed mode ──────────────────────────────────────────────────────────────────────
+  csv_path: data/farrowing.csv  # relative to veritas repo root
+
+  # ── Raw mode ──────────────────────────────────────────────────────────────────────────────
+  # raw_data_dir: data/raw/filtered 1 minute data/   # directory of per-sow CSVs
+  # meta_csv_path: data/features/full_meta_new.csv   # farm-management meta CSV
+  days_before: 2              # days before farrowing to include
+  step_minutes: 60            # stride between feature computation points
+  full_tsfel_features: false  # include TSFEL statistical features — slow
+
+  # ── Shared ────────────────────────────────────────────────────────────────────────────────
+  group_column: sow_id              # unique sow identifier; preserved in splits
+  time_column: null                 # set to timestamp col for preprocessed windowing
+  target_column: minutes_to_farrowing
+  drop_columns: []
+
+# ── Time-series windowing (preprocessed source only) ─────────────────────────────────────────
+#
+# When enabled, rows for each sow are sorted by time_column and grouped into
+# sliding windows. Ignored when data.source == "raw" (features computed on-the-fly).
+# Disabled by default — set enabled: true and provide a time_column to activate.
+
+time_series:
+  enabled: false
+  window_size: 12
+  window_step: 1
+  aggregations:
+    - mean
+    - std
+    - slope
+  min_fill_fraction: 0.8
+
+# ── Train / test split ──────────────────────────────────────────────────────────────────────────────
+
+split:
+  test_size: 0.2
+  seed: 42
+
+# ── Symbolic regression (SR) ──────────────────────────────────────────────────────────────────────
+
+sr:
+  binary_ops: ["+", "-", "*"]
+  unary_ops: ["square", "abs"]
+  parsimony: 0.03
+  maxsize: 20
+  populations: 20
+
+# ── Complexity sweep ─────────────────────────────────────────────────────────────────────────────
+
+sweep:
+  maxsize_values: [10, 15, 20, 25, 30, 40]
+  n_sr_fits: 5
+  n_llm_runs: 3
+  n_iterations: 40

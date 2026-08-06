@@ -71,7 +71,7 @@ class LocalExplainResponse(BaseModel):
     latency_s: float
 
 
-# ── symex client request schemas ───────────────────────────────────────────────
+# ── symex client request schemas ────────────────────────────────────────────────
 
 class SRFitRequest(BaseModel):
     X_train: list[list[float]]
@@ -93,7 +93,7 @@ class SRExplainRequest(BaseModel):
     y_train: list[float]
 
 
-# ── simpactx client request schemas ───────────────────────────────────────────
+# ── simpactx client request schemas ───────────────────────────────────────────────
 
 class SHAPRequest(BaseModel):
     expression_str: str
@@ -110,6 +110,10 @@ class PrototypesRequest(BaseModel):
     instance: list[float]
     feature_names: list[str]
     k: int = 3
+    shap_local: Optional[dict[str, float]] = None
+    top_k_shap: int = 8
+    groups: Optional[list] = None
+    instance_group: Optional[str] = None
 
 
 class LocalExplainRequest(BaseModel):
@@ -132,7 +136,7 @@ class EFRequest(BaseModel):
     top_k: int = 3
 
 
-# ── veritas /run request + response ───────────────────────────────────────────
+# ── veritas /run request + response ───────────────────────────────────────────────
 
 class RunConfig(BaseModel):
     sr_seed: int = 0

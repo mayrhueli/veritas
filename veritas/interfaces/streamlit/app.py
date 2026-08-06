@@ -41,7 +41,7 @@ RESULTS_DIR = REPO_ROOT / "data" / "results"
 FIGURES_DIR = RESULTS_DIR / "figures"
 
 
-# ── Minimal dataset-spec loader (no symex dependency) ─────────────────────────
+# ── Minimal dataset-spec loader (no symex dependency) ─────────────────────────────
 
 @dataclass
 class _DatasetSpec:
@@ -169,7 +169,7 @@ def _eval_expr_str(expression_str: str, feature_names: list[str], X: np.ndarray)
     return np.array(fn(*[X[:, i] for i in range(len(feature_names))]), dtype=float)
 
 
-# ── Page config ────────────────────────────────────────────────────────────────
+# ── Page config ──────────────────────────────────────────────────────────────────
 
 st.set_page_config(page_title="VERITAS test bench", page_icon="🧬", layout="wide")
 
@@ -186,7 +186,7 @@ _SYMEX_URL    = os.environ.get("SYMEX_API_URL",    "http://localhost:8000")
 _SIMPACTX_URL = os.environ.get("SIMPACTX_API_URL", "http://localhost:8001")
 
 
-# ── Sidebar: service URLs + health ────────────────────────────────────────────
+# ── Sidebar: service URLs + health ──────────────────────────────────────────────────────
 
 with st.sidebar:
     st.title("🧬 VERITAS")
@@ -214,15 +214,15 @@ def _symex_client()    -> SymexClient:    return SymexClient(ss.symex_url)
 def _simpactx_client() -> SimpactxClient: return SimpactxClient(ss.simpactx_url)
 
 
-# ── Tabs ───────────────────────────────────────────────────────────────────────
+# ── Tabs ──────────────────────────────────────────────────────────────────────────────
 
 tab_data, tab_sr, tab_global, tab_local, tab_results = st.tabs([
-    "📊 Data", "🧮 SR model", "🌍 Global explanation (symex refinement loop)",
+    "📊 Data", "🧭 SR model", "🌍 Global explanation (symex refinement loop)",
     "🔍 Local explanation (SIMPACT-X)", "📈 Results & figures",
 ])
 
 
-# ── 1. Data ────────────────────────────────────────────────────────────────────
+# ── 1. Data ───────────────────────────────────────────────────────────────────────────
 
 def _store_data(X, y, feature_names, spec, test_size: float):
     X_tr, X_te, y_tr, y_te = train_test_split(
@@ -300,7 +300,7 @@ with tab_data:
         st.caption("Features: " + ", ".join(d["feature_names"]))
 
 
-# ── 2. SR model ────────────────────────────────────────────────────────────────
+# ── 2. SR model ───────────────────────────────────────────────────────────────────────
 
 with tab_sr:
     st.header("Symbolic regression")
@@ -353,7 +353,7 @@ with tab_sr:
                 st.caption("(Could not render parity plot for this expression.)")
 
 
-# ── 3. Global explanation (symex refinement loop) ──────────────────────────────
+# ── 3. Global explanation (symex refinement loop) ────────────────────────────────────
 
 with tab_global:
     st.header("Global SR explanation — symex (1+1)-ES refinement loop")
@@ -410,7 +410,7 @@ with tab_global:
             st.write(ref.explanation or "_empty — all levels failed extraction_")
 
 
-# ── 4. Local explanation (SHAP + prototypes + regeneration loop) ───────────────
+# ── 4. Local explanation (SHAP + prototypes + regeneration loop) ───────────────────
 
 with tab_local:
     st.header("Local explanation — self-correcting regeneration loop")
@@ -450,6 +450,7 @@ with tab_local:
                 instance=instance.tolist(),
                 feature_names=feature_names,
                 k=3,
+                shap_local=ss.shap.local_values if ss.shap is not None else None,
             )
             with st.spinner("Computing SHAP values + prototypes…"):
                 try:
@@ -472,12 +473,16 @@ with tab_local:
 
             if ss.prototypes:
                 with st.expander("Nearest prototypes"):
-                    proto_rows = [
-                        {"distance": p.distance_to_instance, "target": p.target_value,
-                         **p.feature_values}
-                        for p in ss.prototypes
-                    ]
-                    st.dataframe(pd.DataFrame(proto_rows), use_container_width=True)
+                    for p in ss.prototypes:
+                        st.metric(
+                            label=f"Prototype #{p.index} (distance {p.distance_to_instance:.2f})",
+                            value=f"{p.target_value:.2f}",
+                        )
+                        feat_df = pd.DataFrame(
+                            [p.feature_values],
+                            index=["value"],
+                        )
+                        st.dataframe(feat_df, use_container_width=True)
 
             if st.button("Generate local explanation"):
                 try:
@@ -549,12 +554,12 @@ with tab_local:
                         st.warning(f"Missing top-k: {ef.missing_top_k_features}")
 
 
-# ── 5. Results & figures ───────────────────────────────────────────────────────
+# ── 5. Results & figures ─────────────────────────────────────────────────────────────────
 
 with tab_results:
     st.header("Benchmark results")
     csv_files    = sorted(RESULTS_DIR.glob("*.csv")) if RESULTS_DIR.exists() else []
-    uploaded_csv = st.file_uploader("…or upload a benchmark CSV", type="csv",
+    uploaded_csv = st.file_uploader("...or upload a benchmark CSV", type="csv",
                                     key="results_csv")
 
     rows = None
