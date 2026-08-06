@@ -4,6 +4,7 @@ CLI entry point: python -m veritas  or  veritas (after pip install -e '.[local]'
 Subcommands:
   veritas explain    --dataset <name> [--instance <idx>] [--config <yaml>]
   veritas benchmark  --dataset <name> [--sr-fits N] [--llm-runs N] [--csv <path>]
+  veritas sweep      [--settings <yaml>] [--csv-path <path>] [--output <path>]
   veritas health     (check all LLM containers)
 
 Requires the [local] extra:
@@ -76,7 +77,7 @@ def cmd_explain(args) -> int:
         backend=args.backend,
     )
 
-    print("\n── SR expression ──────────────────────────────")
+    print("\n── SR expression ──────────────────────────────────")
     print(result.sr_expression)
     print(f"\nR²(test)={result.r2_test:.4f}  complexity={result.sr_complexity}")
 
@@ -84,12 +85,12 @@ def cmd_explain(args) -> int:
     print(result.sr_explanation)
     print(f"converged={result.sr_converged}  latency={result.sr_latency_s:.1f}s")
 
-    print("\n── Top SHAP features ──────────────────────────")
+    print("\n── Top SHAP features ──────────────────────────────")
     top = sorted(result.shap_local.items(), key=lambda kv: abs(kv[1]), reverse=True)[:5]
     for name, val in top:
         print(f"  {name:20s}  {val:+.4f}")
 
-    print("\n── Local explanation — SIMPACT-X ──────────────")
+    print("\n── Local explanation — SIMPACT-X ──────────────────────")
     print(result.local_explanation)
 
     return 0
@@ -106,7 +107,7 @@ def cmd_figures(args) -> int:
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
 
-    # ── symex figures (from symex benchmark CSV) ──────────────────────────────
+    # ── symex figures (from symex benchmark CSV) ──────────────────────────────────────────────
     if args.symex_csv and Path(args.symex_csv).exists():
         print(f"Reading symex data from {args.symex_csv} …")
         rows = read_csv(args.symex_csv)
@@ -126,7 +127,7 @@ def cmd_figures(args) -> int:
     else:
         print("No symex CSV found — skipping symex figures.")
 
-    # ── SIMPACT-X / Nature paper figures (from simpactx eval CSV) ────────────
+    # ── SIMPACT-X / Nature paper figures (from simpactx eval CSV) ────────────────────
     if args.simpactx_csv and Path(args.simpactx_csv).exists():
         print(f"\nReading SIMPACT-X data from {args.simpactx_csv} …")
 
@@ -277,6 +278,33 @@ def cmd_evaluate_simpactx(args) -> int:
     return 0
 
 
+def cmd_sweep(args) -> int:
+    _require_local()
+    from veritas.pipeline.farrowing import FarrowingSettings, run_farrowing_sweep
+
+    settings = FarrowingSettings.from_yaml(args.settings)
+    if args.csv_path:
+        settings.data.csv_path = args.csv_path
+    if args.source:
+        settings.data.source = args.source
+
+    clients = _build_clients()
+
+    print(f"Running farrowing complexity sweep (source={settings.data.source}) …")
+    print(f"  maxsize values : {settings.sweep.maxsize_values}")
+    print(f"  SR fits / LLM runs : {settings.sweep.n_sr_fits} / {settings.sweep.n_llm_runs}")
+    if args.output:
+        print(f"  output CSV     : {args.output}")
+
+    rows = run_farrowing_sweep(
+        settings=settings,
+        clients=clients,
+        output_csv=args.output,
+    )
+    print(f"\nDone — {len(rows)} rows total.")
+    return 0
+
+
 def cmd_benchmark(args) -> int:
     _require_local()
     from symex.sr.dataset_spec import get_spec, load_dataset_specs
@@ -316,10 +344,30 @@ def build_parser() -> argparse.ArgumentParser:
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
-    # ── health ──────────────────────────────────────────────────────────────────
+    # ── health ──────────────────────────────────────────────────────────────────────────────
     sub.add_parser("health", help="Check all LLM containers")
 
-    # ── explain ─────────────────────────────────────────────────────────────────
+    # ── sweep ──────────────────────────────────────────────────────────────────────────────
+    sweep = sub.add_parser("sweep", help="Farrowing complexity sweep (accuracy vs. verifiability)")
+    sweep.add_argument(
+        "--settings", type=Path,
+        default=_REPO_ROOT / "config" / "farrowing_settings.yaml",
+        help="Path to farrowing_settings.yaml (default: config/farrowing_settings.yaml)",
+    )
+    sweep.add_argument(
+        "--csv-path", default=None,
+        help="Override data.csv_path from settings (preprocessed mode)",
+    )
+    sweep.add_argument(
+        "--source", choices=["preprocessed", "raw"], default=None,
+        help="Override data.source from settings",
+    )
+    sweep.add_argument(
+        "--output", default="data/results/farrowing_sweep.csv",
+        help="Output CSV path (default: data/results/farrowing_sweep.csv)",
+    )
+
+    # ── explain ─────────────────────────────────────────────────────────────────────────────
     explain = sub.add_parser("explain", help="Explain a single instance")
     explain.add_argument("--dataset", required=True, help="Dataset name from config")
     explain.add_argument("--instance", type=int, default=0, help="Instance index in test set")
@@ -331,7 +379,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="SR backend (default: pysr)",
     )
 
-    # ── benchmark ───────────────────────────────────────────────────────────────
+    # ── benchmark ───────────────────────────────────────────────────────────────────────────
     bench = sub.add_parser("benchmark", help="Run full n_sr_fits x n_llm_runs grid")
     bench.add_argument("--dataset", default="all", help="Dataset name or 'all'")
     bench.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
@@ -344,7 +392,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="SR backend (default: pysr)",
     )
 
-    # ── figures ──────────────────────────────────────────────────────────────
+    # ── figures ──────────────────────────────────────────────────────────────────────────
     figs = sub.add_parser("figures", help="Generate all paper figures from benchmark CSVs")
     figs.add_argument("--symex-csv", default="data/results/symex_benchmark.csv",
                       help="symex benchmark CSV (from benchmark or benchmark-full)")
@@ -356,7 +404,7 @@ def build_parser() -> argparse.ArgumentParser:
     figs.add_argument("--out", default="data/figures",
                       help="Output directory for PNG files (default: data/figures)")
 
-    # ── benchmark-full ───────────────────────────────────────────────────────
+    # ── benchmark-full ─────────────────────────────────────────────────────────────────────────
     benchfull = sub.add_parser(
         "benchmark-full",
         help="Combined symex + SIMPACT-X benchmark — one SR fit feeds both evaluations",
@@ -372,7 +420,7 @@ def build_parser() -> argparse.ArgumentParser:
     benchfull.add_argument("--simpactx-csv", default="data/results/simpactx_eval.csv")
     benchfull.add_argument("--backend", choices=["pysr", "operon"], default="pysr")
 
-    # ── evaluate-simpactx ────────────────────────────────────────────────────
+    # ── evaluate-simpactx ─────────────────────────────────────────────────────────────────────────
     evalsimpactx = sub.add_parser(
         "evaluate-simpactx",
         help="Run full pipeline over N instances per dataset — collects EF and MF metrics",
@@ -397,6 +445,7 @@ def main(argv=None) -> None:
     handlers = {
         "health": cmd_health,
         "explain": cmd_explain,
+        "sweep": cmd_sweep,
         "benchmark": cmd_benchmark,
         "benchmark-full": cmd_benchmark_full,
         "evaluate-simpactx": cmd_evaluate_simpactx,

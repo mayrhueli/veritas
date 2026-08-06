@@ -32,20 +32,20 @@ data:
   # ── Preprocessed mode ──────────────────────────────────────────────────────────────────────
   csv_path: data/farrowing.csv  # relative to veritas repo root
 
-  # ── Raw mode ──────────────────────────────────────────────────────────────────────────────
+  # ── Raw mode ─────────────────────────────────────────────────────────────────────────────
   # raw_data_dir: data/raw/filtered 1 minute data/   # directory of per-sow CSVs
   # meta_csv_path: data/features/full_meta_new.csv   # farm-management meta CSV
   days_before: 2              # days before farrowing to include
   step_minutes: 60            # stride between feature computation points
   full_tsfel_features: false  # include TSFEL statistical features — slow
 
-  # ── Shared ────────────────────────────────────────────────────────────────────────────────
-  group_column: sow_id              # unique sow identifier; preserved in splits
+  # ── Shared ─────────────────────────────────────────────────────────────────────────────
+  group_column: id                  # "sow_id litter_number" composite; preserved in splits
   time_column: null                 # set to timestamp col for preprocessed windowing
-  target_column: minutes_to_farrowing
+  target_column: target             # hours to farrowing (not minutes)
   drop_columns: []
 
-# ── Time-series windowing (preprocessed source only) ─────────────────────────────────────────
+# ── Time-series windowing (preprocessed source only) ────────────────────────────────────────────
 #
 # When enabled, rows for each sow are sorted by time_column and grouped into
 # sliding windows. Ignored when data.source == "raw" (features computed on-the-fly).
@@ -61,13 +61,13 @@ time_series:
     - slope
   min_fill_fraction: 0.8
 
-# ── Train / test split ──────────────────────────────────────────────────────────────────────────────
+# ── Train / test split ─────────────────────────────────────────────────────────────────────────
 
 split:
   test_size: 0.2
   seed: 42
 
-# ── Symbolic regression (SR) ──────────────────────────────────────────────────────────────────────
+# ── Symbolic regression (SR) ───────────────────────────────────────────────────────────────────────
 
 sr:
   binary_ops: ["+", "-", "*"]
@@ -76,7 +76,7 @@ sr:
   maxsize: 20
   populations: 20
 
-# ── Complexity sweep ─────────────────────────────────────────────────────────────────────────────
+# ── Complexity sweep ──────────────────────────────────────────────────────────────────────────────
 
 sweep:
   maxsize_values: [10, 15, 20, 25, 30, 40]

@@ -52,7 +52,7 @@ _HALF_DAY = 720
 _TWO_DAYS = 2880
 
 
-# ── Settings dataclasses ───────────────────────────────────────────────────────────────────────────────
+# ── Settings dataclasses ────────────────────────────────────────────────────────────────────────
 
 @dataclass
 class DataSettings:
@@ -63,9 +63,9 @@ class DataSettings:
     days_before: int = 2                   # raw: days before farrowing to include
     step_minutes: int = 60                 # raw: stride between feature points
     full_tsfel_features: bool = False      # raw: add TSFEL statistical features (slow)
-    group_column: str = "sow_id"
+    group_column: str = "id"               # "sow_id litter_number" composite
     time_column: Optional[str] = None
-    target_column: str = "minutes_to_farrowing"
+    target_column: str = "target"          # hours to farrowing
     drop_columns: list[str] = field(default_factory=list)
 
 
@@ -144,9 +144,9 @@ class FarrowingSettings:
                 days_before=_get(d, "days_before", 2),
                 step_minutes=_get(d, "step_minutes", 60),
                 full_tsfel_features=_get(d, "full_tsfel_features", False),
-                group_column=_get(d, "group_column", "sow_id"),
+                group_column=_get(d, "group_column", "id"),
                 time_column=_get(d, "time_column", None),
-                target_column=_get(d, "target_column", "minutes_to_farrowing"),
+                target_column=_get(d, "target_column", "target"),
                 drop_columns=_get(d, "drop_columns", []) or [],
             ),
             time_series=TimeSeriesSettings(
@@ -176,7 +176,7 @@ class FarrowingSettings:
         )
 
 
-# ── Data loading ──────────────────────────────────────────────────────────────────────────────
+# ── Data loading ─────────────────────────────────────────────────────────────────────────
 
 def load_farrowing_data(
     settings: FarrowingSettings | None = None,
@@ -214,7 +214,7 @@ def load_farrowing_data(
     )
 
 
-# ── Preprocessed source ────────────────────────────────────────────────────────────────────────────
+# ── Preprocessed source ────────────────────────────────────────────────────────────────────────
 
 def _load_preprocessed(
     settings: FarrowingSettings,
@@ -367,7 +367,7 @@ def _compute_slopes(feat_data) -> np.ndarray:
     return np.array(slopes)
 
 
-# ── Raw per-sow source ─────────────────────────────────────────────────────────────────────────────
+# ── Raw per-sow source ──────────────────────────────────────────────────────────────────────────────
 
 def _load_raw(
     settings: FarrowingSettings,
@@ -404,7 +404,7 @@ def _load_raw(
         )
 
     # Load meta CSV if provided.
-    meta_df = None
+    meta_df: "pd.DataFrame | None" = None
     meta_numeric_cols: list[str] = []
     if meta_path is not None:
         if not meta_path.exists():
@@ -579,7 +579,7 @@ def _resolve_path(path_str: str | None) -> Path | None:
     return p
 
 
-# ── Paper analysis: convenience sweep wrapper ───────────────────────────────────────────────
+# ── Paper analysis: convenience sweep wrapper ─────────────────────────────────────────────────────────
 
 def run_farrowing_sweep(
     settings: FarrowingSettings | None = None,
@@ -641,7 +641,7 @@ def run_farrowing_sweep(
     )
 
 
-# ── Convenience: build a DatasetSpec for symex / complexity_sweep ──────────────
+# ── Convenience: build a DatasetSpec for symex / complexity_sweep ──────────────────────────────
 
 def make_dataset_spec(settings: FarrowingSettings | None = None,
                       yaml_path: str | Path | None = None):
@@ -661,8 +661,8 @@ def make_dataset_spec(settings: FarrowingSettings | None = None,
         name="farrowing",
         description=(
             "Precision-livestock dataset: accelerometer and farm-management features "
-            "from 179 sows, predicting remaining time to farrowing (minutes) in the "
-            "last 48 h before parturition."
+            "from sows, predicting remaining time to farrowing (hours) in the "
+            "last ~14 h before parturition."
         ),
         source="csv",
         csv_path=settings.data.csv_path,
@@ -675,10 +675,12 @@ def make_dataset_spec(settings: FarrowingSettings | None = None,
         noise_std=0.0,
         domain_context=(
             "Precision-livestock dataset predicting remaining time to farrowing in "
-            "minutes. Features are derived from accelerometer readings and farm-management "
-            "records for gestating sows. Activity changes in the last 48 h before "
-            "parturition are the primary predictors; sow-level grouping must be preserved "
-            "across train/test splits to avoid data leakage."
+            "hours. Features are derived from accelerometer readings (mean, std, trend, "
+            "FFT energy, autocorrelation) and farm-management records (body condition, "
+            "injury scores, crating info) for gestating sows. Activity increases in the "
+            "last 14 h before parturition are the primary predictors. The group column "
+            "'id' encodes sow+litter and must be preserved across train/test splits to "
+            "avoid data leakage."
         ),
         pysr_binary_ops=settings.sr.binary_ops,
         pysr_unary_ops=settings.sr.unary_ops,
