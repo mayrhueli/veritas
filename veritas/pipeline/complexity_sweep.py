@@ -49,6 +49,16 @@ SWEEP_CSV_FIELDNAMES = [
     "delta_c0", "delta_c1", "delta_c2", "delta_c3", "delta_c4",
 ]
 
+# llm_explanation is free-form text (long, can contain commas/newlines/quotes)
+# and is written to its own CSV, keyed by the same identifying columns, so the
+# numeric results file stays compact and easy to skim/diff.
+EXPLANATION_CSV_FIELDNAMES = [
+    "dataset", "maxsize", "sr_fit_idx", "llm_run_idx", "sr_seed",
+    "llm_explanation",
+]
+
+_EXPLANATION_KEY_FIELDS = EXPLANATION_CSV_FIELDNAMES[:-1]
+
 
 @dataclass
 class SweepConfig:
@@ -75,6 +85,12 @@ def run_complexity_sweep(
     crash does not lose earlier results. Supports --resume: if output_csv
     already exists, maxsize values already present are skipped.
 
+    Numeric/structured results are written to ``output_csv``; the free-form
+    ``llm_explanation`` text is written to a companion file next to it
+    (``<output_csv stem>_explanations.csv``), keyed by the same
+    dataset/maxsize/sr_fit_idx/llm_run_idx/sr_seed columns, so the results
+    file stays compact.
+
     Parameters
     ----------
     arrays:
@@ -83,18 +99,20 @@ def run_complexity_sweep(
         when the data was already loaded by a higher-level wrapper such as
         :func:`~veritas.pipeline.farrowing.run_farrowing_sweep`.
 
-    Returns all rows (including previously written ones when resuming).
+    Returns all rows (including previously written ones when resuming), each
+    with ``llm_explanation`` merged back in for convenience.
     """
     if config is None:
         config = SweepConfig()
 
     output_csv = Path(output_csv) if output_csv else None
+    explanations_csv = _explanations_path(output_csv) if output_csv else None
 
     # Resume: find already-completed maxsize values.
     completed_maxsizes: set[int] = set()
     existing_rows: list[dict] = []
     if output_csv and output_csv.exists() and output_csv.stat().st_size > 0:
-        with open(output_csv, newline="") as f:
+        with open(output_csv, newline="", encoding="utf-8") as f:
             reader = csv.DictReader(f)
             for row in reader:
                 existing_rows.append(row)
@@ -107,6 +125,7 @@ def run_complexity_sweep(
                 f"  [resume] Skipping maxsize values already in CSV: "
                 f"{sorted(completed_maxsizes)}"
             )
+        _merge_explanations(existing_rows, explanations_csv)
 
     # Load dataset once; split is the same for all maxsize values.
     if arrays is not None:
@@ -185,6 +204,7 @@ def run_complexity_sweep(
                         "delta_c2": result.delta_c2,
                         "delta_c3": result.delta_c3,
                         "delta_c4": result.delta_c4,
+                        "llm_explanation": result.explanation,
                     })
                 except Exception as exc:
                     print(f"    LLM run failed: {exc}")
@@ -196,15 +216,26 @@ def run_complexity_sweep(
                         "r2_train": sr.r2_train,
                         "r2_test": sr.r2_test,
                         "mae_test": mae_test,
+                        "llm_explanation": "",
                     })
                     sweep_rows.append(row)
 
         all_rows.extend(sweep_rows)
 
-        # Write incrementally after each maxsize.
+        # Write incrementally after each maxsize: numeric results and free-form
+        # LLM explanations go to separate files, joined by the same key columns.
         if output_csv:
-            _append_csv(sweep_rows, output_csv)
+            _append_csv(
+                [{k: row.get(k, "") for k in SWEEP_CSV_FIELDNAMES} for row in sweep_rows],
+                output_csv, SWEEP_CSV_FIELDNAMES,
+            )
             print(f"  → written {len(sweep_rows)} rows to {output_csv}")
+
+            _append_csv(
+                [{k: row.get(k, "") for k in EXPLANATION_CSV_FIELDNAMES} for row in sweep_rows],
+                explanations_csv, EXPLANATION_CSV_FIELDNAMES,
+            )
+            print(f"  → written {len(sweep_rows)} explanation(s) to {explanations_csv}")
 
     return all_rows
 
@@ -334,7 +365,7 @@ def run_local_eval_fixed_model(
     return rows
 
 
-# ── helpers ──────────────────────────────────────────────────────────────────────────────────────────
+# ── helpers ────────────────────────────────────────────────────────────────────────────────────────────────
 
 def _load_groups(spec: DatasetSpec) -> "np.ndarray | None":
     """Return group labels if spec.group_column is set, else None."""
@@ -411,14 +442,38 @@ def _failed_row(dataset: str, maxsize: int, fit_idx: int, llm_idx: int,
         "delta_c2": -1.0,
         "delta_c3": -1.0,
         "delta_c4": -1.0,
+        "llm_explanation": "",
     }
 
 
-def _append_csv(rows: list[dict], path: Path) -> None:
+def _append_csv(rows: list[dict], path: Path, fieldnames: list[str]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     write_header = not path.exists() or path.stat().st_size == 0
-    with open(path, "a", newline="") as f:
-        writer = csv.DictWriter(f, fieldnames=SWEEP_CSV_FIELDNAMES)
+    with open(path, "a", newline="", encoding="utf-8") as f:
+        writer = csv.DictWriter(f, fieldnames=fieldnames)
         if write_header:
             writer.writeheader()
         writer.writerows(rows)
+
+
+def _explanations_path(output_csv: Path) -> Path:
+    return output_csv.with_name(f"{output_csv.stem}_explanations{output_csv.suffix}")
+
+
+def _merge_explanations(existing_rows: list[dict], explanations_csv: "Path | None") -> None:
+    """Merge llm_explanation from the companion file back into resumed rows in place."""
+    for row in existing_rows:
+        row.setdefault("llm_explanation", "")
+
+    if not explanations_csv or not explanations_csv.exists() or explanations_csv.stat().st_size == 0:
+        return
+
+    with open(explanations_csv, newline="", encoding="utf-8") as f:
+        by_key = {
+            tuple(erow.get(k) for k in _EXPLANATION_KEY_FIELDS): erow.get("llm_explanation", "")
+            for erow in csv.DictReader(f)
+        }
+
+    for row in existing_rows:
+        key = tuple(row.get(k) for k in _EXPLANATION_KEY_FIELDS)
+        row["llm_explanation"] = by_key.get(key, "")

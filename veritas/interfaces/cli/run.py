@@ -127,11 +127,24 @@ def cmd_figures(args) -> int:
     else:
         print("No symex CSV found — skipping symex figures.")
 
+    # ── Farrowing complexity sweep (from `veritas sweep` output CSV) ──────────────────────
+    if args.sweep_csv and Path(args.sweep_csv).exists():
+        print(f"\nReading farrowing sweep data from {args.sweep_csv} …")
+        with open(args.sweep_csv, newline="", encoding="utf-8") as f:
+            sweep_rows = list(csv.DictReader(f))
+
+        path = fig_mod.fig_accuracy_vs_verifiability(
+            sweep_rows, out / "fig_farrowing_accuracy_vs_verifiability.png"
+        )
+        print(f"  Fig farrowing accuracy-vs-verifiability → {path}")
+    else:
+        print("No farrowing sweep CSV found — skipping farrowing figure.")
+
     # ── SIMPACT-X / Nature paper figures (from simpactx eval CSV) ────────────────────
     if args.simpactx_csv and Path(args.simpactx_csv).exists():
         print(f"\nReading SIMPACT-X data from {args.simpactx_csv} …")
 
-        with open(args.simpactx_csv, newline="") as f:
+        with open(args.simpactx_csv, newline="", encoding="utf-8") as f:
             srows = list(csv.DictReader(f))
 
         def _f(val):
@@ -176,7 +189,7 @@ def cmd_figures(args) -> int:
 
         # Fig nature-3: EF vs human — only if human CSV provided
         if args.human_csv and Path(args.human_csv).exists():
-            with open(args.human_csv, newline="") as f:
+            with open(args.human_csv, newline="", encoding="utf-8") as f:
                 hrows = list(csv.DictReader(f))
             h_ef = [_f(r.get("ef_composite")) for r in hrows]
             h_human = [_f(r.get("human_rating")) for r in hrows]
@@ -401,6 +414,8 @@ def build_parser() -> argparse.ArgumentParser:
     figs.add_argument("--human-csv", default=None,
                       help="Optional CSV with human ratings for Fig nature-3 "
                            "(columns: dataset, ef_composite, human_rating)")
+    figs.add_argument("--sweep-csv", default="data/results/farrowing_sweep.csv",
+                      help="Farrowing complexity sweep CSV (from `veritas sweep`)")
     figs.add_argument("--out", default="data/figures",
                       help="Output directory for PNG files (default: data/figures)")
 

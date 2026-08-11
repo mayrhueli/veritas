@@ -157,7 +157,7 @@ def run_simpactx_evaluation(
 def write_simpactx_csv(rows: list[dict], path: str | Path) -> None:
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    with open(path, "w", newline="") as f:
+    with open(path, "w", newline="", encoding="utf-8") as f:
         writer = csv.DictWriter(f, fieldnames=CSV_FIELDNAMES)
         writer.writeheader()
         writer.writerows(rows)
@@ -165,7 +165,7 @@ def write_simpactx_csv(rows: list[dict], path: str | Path) -> None:
 
 def read_simpactx_csv(path: str | Path) -> list[dict]:
     path = Path(path)
-    with open(path, newline="") as f:
+    with open(path, newline="", encoding="utf-8") as f:
         return list(csv.DictReader(f))
 
 

@@ -15,6 +15,9 @@ SIMPACT-X figures (from evaluation data):
   fig_radar_mf_ef            — Fig 5
   fig_ef_vs_human            — Fig 3
   ef_coefficient_of_variation
+
+Farrowing complexity sweep (from the sweep CSV, see complexity_sweep.py):
+  fig_accuracy_vs_verifiability — MAE vs convergence rate across maxsize
 """
 from __future__ import annotations
 
@@ -287,6 +290,95 @@ def fig_sr_vs_explanation_complexity(rows: list[dict], path: str | Path) -> tupl
     return path, float(r)
 
 
+def fig_bridge_effect(rows: list[dict], path: str | Path) -> Path:
+    """Ablation Fig: paired dot-and-line plot of NO_BRIDGE vs FULL EF per instance.
+
+    Each line connects one instance's NO_BRIDGE EF (left) to its FULL EF (right).
+    Instances are grouped by dataset; the mean paired difference is annotated.
+
+    rows: ablation CSV rows containing both 'full' and 'no_bridge' conditions.
+    """
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+
+    from collections import defaultdict
+
+    # Index rows by (dataset, sr_fit_idx, instance_idx, repeat_idx).
+    full_index: dict[tuple, float] = {}
+    bridge_index: dict[tuple, float] = {}
+    for row in rows:
+        ef = row.get("ef_composite")
+        if ef is None:
+            continue
+        key = (
+            str(row.get("dataset", "")),
+            int(row.get("sr_fit_idx", 0)),
+            int(row.get("instance_idx", 0)),
+            int(row.get("repeat_idx", 0)),
+        )
+        cond = row.get("condition", "")
+        if cond == "full":
+            full_index[key] = float(ef)
+        elif cond == "no_bridge":
+            bridge_index[key] = float(ef)
+
+    shared_keys = sorted(set(full_index) & set(bridge_index))
+    if not shared_keys:
+        fig, ax = plt.subplots()
+        ax.text(0.5, 0.5, "No paired FULL / NO_BRIDGE rows found",
+                ha="center", va="center", transform=ax.transAxes)
+        fig.savefig(path, dpi=200)
+        plt.close(fig)
+        return path
+
+    datasets = sorted({k[0] for k in shared_keys})
+    n_ds = len(datasets)
+    fig, axes = plt.subplots(1, n_ds, figsize=(max(4, 3 * n_ds), 5),
+                             sharey=True, squeeze=False)
+
+    cmap = plt.get_cmap("tab10")
+
+    for col, ds in enumerate(datasets):
+        ax = axes[0][col]
+        ds_keys = [k for k in shared_keys if k[0] == ds]
+        color = cmap(col % 10)
+
+        for key in ds_keys:
+            y_no = bridge_index[key]
+            y_full = full_index[key]
+            ax.plot([0, 1], [y_no, y_full], color=color, alpha=0.35, linewidth=0.8)
+            ax.scatter([0, 1], [y_no, y_full], color=color, s=18, alpha=0.7, zorder=3)
+
+        diffs = np.array([full_index[k] - bridge_index[k] for k in ds_keys])
+        mean_diff = float(diffs.mean())
+        sign = "+" if mean_diff >= 0 else ""
+        ax.set_title(ds, fontsize=9)
+        ax.set_xticks([0, 1])
+        ax.set_xticklabels(["NO_BRIDGE", "FULL"])
+        ax.annotate(
+            f"mean delta={sign}{mean_diff:.3f}",
+            xy=(0.5, 0.04), xycoords="axes fraction",
+            ha="center", fontsize=8, color="black",
+        )
+        ax.set_ylim(0, 1)
+        ax.grid(axis="y", alpha=0.3)
+        if col == 0:
+            ax.set_ylabel("EF composite")
+
+    fig.suptitle("Bridge effect: NO_BRIDGE vs FULL EF (paired by instance)", y=1.01)
+    # Dummy legend entry for the line colour meaning.
+    handles = [
+        plt.Line2D([0], [0], color=cmap(i % 10), label=ds)
+        for i, ds in enumerate(datasets)
+    ]
+    fig.legend(handles=handles, bbox_to_anchor=(0.5, -0.32), loc="upper center",
+               ncol=min(4, len(datasets)))
+    fig.tight_layout()
+    fig.savefig(path, dpi=200, bbox_inches="tight")
+    plt.close(fig)
+    return path
+
+
 def fig_variance_decomposition(
     variance_dict: dict[str, dict],
     path: str | Path,
@@ -321,3 +413,81 @@ def fig_variance_decomposition(
     fig.savefig(path, dpi=200, bbox_inches="tight")
     plt.close(fig)
     return path
+
+
+def fig_accuracy_vs_verifiability(rows: list[dict], path: str | Path) -> Path:
+    """Farrowing complexity sweep: MAE (test) vs convergence rate across maxsize.
+
+    Identifies the crossover point where global convergence begins to drop as
+    SR expressions are allowed more complexity (see complexity_sweep.py).
+    `rows` are sweep result dicts (SWEEP_CSV_FIELDNAMES-shaped); "converged"
+    may be a bool or a CSV-string ("True"/"False").
+    """
+    import math
+    from collections import defaultdict
+
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+
+    by_maxsize: dict[int, list[dict]] = defaultdict(list)
+    for row in rows:
+        try:
+            by_maxsize[int(row["maxsize"])].append(row)
+        except (KeyError, ValueError, TypeError):
+            continue
+
+    if not by_maxsize:
+        fig, ax = plt.subplots()
+        ax.text(0.5, 0.5, "Not enough data", ha="center", va="center")
+        fig.savefig(path, dpi=200)
+        plt.close(fig)
+        return path
+
+    maxsizes = sorted(by_maxsize)
+    mae_means, mae_stds, conv_rates = [], [], []
+    for ms in maxsizes:
+        group = by_maxsize[ms]
+        maes = [v for v in (_safe_float(r.get("mae_test")) for r in group) if not math.isnan(v)]
+        mae_means.append(float(np.mean(maes)) if maes else float("nan"))
+        mae_stds.append(float(np.std(maes)) if maes else 0.0)
+        n_converged = sum(1 for r in group if _as_bool(r.get("converged")))
+        conv_rates.append(n_converged / len(group))
+
+    fig, ax1 = plt.subplots(figsize=(7, 5))
+    ax2 = ax1.twinx()
+
+    ax1.errorbar(maxsizes, mae_means, yerr=mae_stds, marker="o", color="steelblue",
+                capsize=4, label="MAE (test)")
+    ax1.set_xlabel("SR maxsize (expression complexity budget)")
+    ax1.set_ylabel("MAE (test)", color="steelblue")
+    ax1.tick_params(axis="y", labelcolor="steelblue")
+
+    ax2.plot(maxsizes, conv_rates, marker="s", linestyle="--", color="darkorange",
+             label="Convergence rate")
+    ax2.set_ylabel("Convergence rate", color="darkorange")
+    ax2.set_ylim(0, 1.05)
+    ax2.tick_params(axis="y", labelcolor="darkorange")
+
+    ax1.set_title("Accuracy vs verifiability across SR complexity")
+    lines1, labels1 = ax1.get_legend_handles_labels()
+    lines2, labels2 = ax2.get_legend_handles_labels()
+    ax1.legend(lines1 + lines2, labels1 + labels2,
+              bbox_to_anchor=(0.5, -0.22), loc="upper center", ncol=2)
+    ax1.grid(alpha=0.3)
+    fig.tight_layout()
+    fig.savefig(path, dpi=200, bbox_inches="tight")
+    plt.close(fig)
+    return path
+
+
+def _safe_float(val) -> float:
+    try:
+        return float(val)
+    except (TypeError, ValueError):
+        return float("nan")
+
+
+def _as_bool(val) -> bool:
+    if isinstance(val, bool):
+        return val
+    return str(val).strip().lower() in ("true", "1", "yes")

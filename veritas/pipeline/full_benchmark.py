@@ -103,7 +103,7 @@ def run_full_benchmark(
         sr_seed = config.base_seed + fit_idx * 97
         print(f"  SR fit {fit_idx + 1}/{config.n_sr_fits} (seed={sr_seed}) …")
 
-        # ── 1. Fit SR model ───────────────────────────────────────────────────
+        # ── 1. Fit SR model ──────────────────────────────────────────────────────
         try:
             sr = fit_sr(
                 X_train=X_train, y_train=y_train,
@@ -120,7 +120,7 @@ def run_full_benchmark(
                 simpactx_rows.append(_failed_simpactx_row(spec.name, fit_idx, sr_seed, inst_idx))
             continue
 
-        # ── 2. MF (model-level, once per SR fit) ─────────────────────────────
+        # ── 2. MF (model-level, once per SR fit) ─────────────────────────────────
         print(f"    Computing MF …")
         def predict_fn(X: np.ndarray) -> np.ndarray:
             return evaluate_expr(sr.sympy_expr, X, feature_names)
@@ -142,7 +142,7 @@ def run_full_benchmark(
             print(f"    MF failed: {exc}")
             mf = None
 
-        # ── 3. symex refinement loops (n_llm_runs for variance) ──────────────
+        # ── 3. symex refinement loops (n_llm_runs for variance) ──────────────────
         best_refinement = None
         for llm_idx in range(config.n_llm_runs):
             print(f"    LLM run {llm_idx + 1}/{config.n_llm_runs} …")
@@ -252,11 +252,24 @@ def run_full_benchmark(
 
 
 def write_csv(rows: list[dict], fieldnames: list[str], path: str | Path) -> None:
+    """Overwrite CSV with all rows (used for final write)."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    with open(path, "w", newline="") as f:
+    with open(path, "w", newline="", encoding="utf-8") as f:
         writer = csv.DictWriter(f, fieldnames=fieldnames)
         writer.writeheader()
+        writer.writerows(rows)
+
+
+def append_csv(rows: list[dict], fieldnames: list[str], path: str | Path) -> None:
+    """Append rows to CSV, writing header only when the file is new/empty."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    write_header = not path.exists() or path.stat().st_size == 0
+    with open(path, "a", newline="", encoding="utf-8") as f:
+        writer = csv.DictWriter(f, fieldnames=fieldnames)
+        if write_header:
+            writer.writeheader()
         writer.writerows(rows)
 
 
