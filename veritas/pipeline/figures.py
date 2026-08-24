@@ -176,7 +176,7 @@ def fig_radar_mf_ef(
     )
     ax.set_xticks(angles[:-1])
     ax.set_xticklabels(datasets)
-    ax.tick_params(axis="x", pad=12)
+    #ax.tick_params(axis="x")
     for label, angle in zip(ax.get_xticklabels(), angles[:-1]):
         if np.cos(angle) >= 0:
             label.set_ha("left")
@@ -244,8 +244,6 @@ def ef_coefficient_of_variation(ef_per_dataset: dict[str, float]) -> float:
 
 
 # ── symex figures ──────────────────────────────────────────────────────────────
-
-
 def fig_cumulative_pass_rate(
     rows: list[dict],
     path: str | Path,
@@ -300,154 +298,6 @@ def fig_cumulative_pass_rate(
 
 
 def fig_c_star_boxplot(rows: list[dict], path: str | Path) -> Path:
-    """symex Fig 4: boxplot + strip of c* per dataset (converged runs only)."""
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-
-    from collections import defaultdict
-    by_dataset: dict[str, list[int]] = defaultdict(list)
-    for row in rows:
-        if row.get("converged") and int(row.get("c_star", -1)) >= 0:
-            by_dataset[row["dataset"]].append(int(row["c_star"]))
-
-    datasets = sorted(by_dataset)
-    data = [by_dataset[d] for d in datasets]
-
-    fig, ax = plt.subplots(figsize=(8, 5))
-    #bp = ax.boxplot(data, patch_artist=True, showfliers=False,
-    #                medianprops={"color": "black", "linewidth": 2})
-    bp = ax.boxplot(
-        data,
-        patch_artist=True,
-        showfliers=False,
-        widths=0.6,
-        medianprops={
-            "color": "#111827",
-            "linewidth": 2.2,
-        },
-        whiskerprops={
-            "color": "#6B7280",
-            "linewidth": 1.2,
-        },
-        capprops={
-            "color": "#6B7280",
-            "linewidth": 1.2,
-        },
-    )
-    colors = PALETTE
-    for i, (patch, vals) in enumerate(zip(bp["boxes"], data)):
-        #patch.set_facecolor(colors[i % len(colors)])
-        #patch.set_alpha(0.6)
-        patch.set_facecolor(PALETTE[i % len(PALETTE)])
-        patch.set_alpha(0.75)
-        patch.set_edgecolor("none")
-        jitter = np.random.default_rng(i).uniform(-0.15, 0.15, len(vals))
-        ax.scatter([i + 1 + j for j in jitter], vals,s=60, alpha=0.75,edgecolors="white",linewidths=0.6,
-                   color=colors[i % len(colors)], zorder=3)
-
-    ax.set_xticks(range(1, len(datasets) + 1))
-    ax.set_xticklabels(datasets, rotation=20, ha="right")
-    ax.set_yticks(range(5))
-    ax.set_yticklabels(["c0\ntrend", "c1\ndir.", "c2\nmag.", "c3\ninter.", "c4\nfull"])
-    ax.set_ylabel("Min. explanation complexity c*")
-    ax.set_title("Distribution of minimum explanation complexity needed")
-    ax.grid(axis="y", alpha=0.3)
-    fig.tight_layout()
-    fig.savefig(path, dpi=200, bbox_inches="tight")
-    plt.close(fig)
-    return path
-
-#### variante 2
-
-def fig_c_star_boxplot(rows: list[dict], path: str | Path) -> Path:
-    from pathlib import Path
-    from collections import defaultdict
-
-    import numpy as np
-    import pandas as pd
-    import matplotlib.pyplot as plt
-    import seaborn as sns
-
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-
-    records = []
-    for row in rows:
-        if row.get("converged") and int(row.get("c_star", -1)) >= 0:
-            records.append(
-                {
-                    "dataset": row["dataset"],
-                    "c_star": int(row["c_star"]),
-                }
-            )
-
-    df = pd.DataFrame(records)
-
-    sns.set_theme(style="whitegrid", context="talk")
-
-    fig, ax = plt.subplots(figsize=(9, 5))
-
-    # Violin
-    sns.violinplot(
-        data=df,
-        x="dataset",
-        y="c_star",
-        palette=PALETTE,
-        inner=None,
-        cut=0,
-        linewidth=0,
-        ax=ax,
-    )
-
-    # Boxplot darüber
-    sns.boxplot(
-        data=df,
-        x="dataset",
-        y="c_star",
-        width=0.25,
-        showcaps=True,
-        showfliers=False,
-        boxprops={"facecolor": "white", "zorder": 3},
-        whiskerprops={"linewidth": 1.5},
-        medianprops={"color": "#111827", "linewidth": 2},
-        ax=ax,
-    )
-
-    # Punkte
-    sns.stripplot(
-        data=df,
-        x="dataset",
-        y="c_star",
-        palette=PALETTE,
-        size=7,
-        jitter=0.16,
-        alpha=0.7,
-        edgecolor="white",
-        linewidth=0.5,
-        ax=ax,
-    )
-
-    ax.set_ylabel("Min. explanation complexity c*")
-    ax.set_xlabel("")
-    ax.set_title("Distribution of minimum explanation complexity needed")
-
-    ax.set_yticks(range(5))
-    ax.set_yticklabels(
-        ["c0\ntrend", "c1\ndir.", "c2\nmag.", "c3\ninter.", "c4\nfull"]
-    )
-
-    plt.xticks(rotation=20, ha="right")
-    plt.tight_layout()
-
-    fig.savefig(path, dpi=300, bbox_inches="tight")
-    plt.close(fig)
-
-    return path
-
-### variante 3
-def fig_c_star_boxplot(rows: list[dict], path: str | Path) -> Path:
-    """symex Fig 4: violin + boxplot of c* per dataset."""
-
     from pathlib import Path
 
     import pandas as pd
@@ -476,11 +326,11 @@ def fig_c_star_boxplot(rows: list[dict], path: str | Path) -> Path:
         return path
 
     df = pd.DataFrame(records)
-
     datasets = sorted(df["dataset"].unique())
+    sns.set_theme(style="whitegrid", context="talk")
+    fig, ax = plt.subplots(figsize=(15, 5))
 
-    fig, ax = plt.subplots(figsize=(9, 5))
-
+    # Violin
     sns.violinplot(
         data=df,
         x="dataset",
@@ -489,38 +339,35 @@ def fig_c_star_boxplot(rows: list[dict], path: str | Path) -> Path:
         palette=PALETTE,
         inner=None,
         cut=0,
-        linewidth=1,
-        saturation=0.9,
+        linewidth=0,
         ax=ax,
     )
 
+    # Boxplot
     sns.boxplot(
         data=df,
         x="dataset",
         y="c_star",
         order=datasets,
-        width=0.18,
+        width=0.25,
+        showcaps=True,
         showfliers=False,
         boxprops={
             "facecolor": "white",
-            "edgecolor": "#374151",
+            "zorder": 3,
+        },
+        whiskerprops={
             "linewidth": 1.5,
         },
         medianprops={
             "color": "#111827",
-            "linewidth": 2.5,
-        },
-        whiskerprops={
-            "color": "#374151",
-            "linewidth": 1.2,
-        },
-        capprops={
-            "color": "#374151",
-            "linewidth": 1.2,
+            "linewidth": 2,
         },
         ax=ax,
     )
 
+
+    # Legende
     legend_handles = [
         Patch(
             facecolor=PALETTE[i % len(PALETTE)],
@@ -530,17 +377,19 @@ def fig_c_star_boxplot(rows: list[dict], path: str | Path) -> Path:
         for i, dataset in enumerate(datasets)
     ]
 
-    ax.legend(
+    legend = ax.legend(
         handles=legend_handles,
         title="Dataset",
-        title_fontsize=13,
-        fontsize=12,
-        bbox_to_anchor=(0.5, -0.20),
-        loc="upper center",
-        ncol=min(4, len(datasets)),
+        title_fontsize=14,
+        fontsize=13,
+        loc="center left",
+        bbox_to_anchor=(1.02, 0.5),
         frameon=False,
+        ncol=1,
     )
+    fig.subplots_adjust(right=0.75)
 
+    # X-Achsenbeschriftungen entfernen
     ax.set_xticks([])
     ax.set_xlabel("")
 
@@ -566,11 +415,13 @@ def fig_c_star_boxplot(rows: list[dict], path: str | Path) -> Path:
 
     sns.despine()
 
-    fig.tight_layout()
+    fig.tight_layout(rect=[0, 0, 0.80, 1])
     fig.savefig(path, dpi=300, bbox_inches="tight")
     plt.close(fig)
 
     return path
+
+
 
 
 
