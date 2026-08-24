@@ -11,7 +11,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 import numpy as np
-from sklearn.model_selection import train_test_split
 
 try:
     from symex.explanation.refinement_loop import (
@@ -28,6 +27,7 @@ except ImportError as _e:
         f"Missing: {_e}"
     ) from _e
 
+from veritas.pipeline.grouped_split import grouped_train_test_split, load_groups
 from veritas.pipeline.run_instance import Clients
 
 BASE_SEED = 0
@@ -60,13 +60,19 @@ def run_benchmark(
     if config is None:
         config = BenchmarkConfig()
 
-    X, y, feature_names = load_dataset(spec, seed=config.data_seed)
-    X_train, X_test, y_train, y_test = train_test_split(
-        X, y, test_size=config.test_size, random_state=config.data_seed
-    )
-    tau = adaptive_tau(y_train)
-    # Paper: 200 uniformly distributed samples from input space (not training rows).
-    X_val = sample_uniform_validation_grid(X_train, n=200)
+    try:
+        X, y, feature_names = load_dataset(spec, seed=config.data_seed)
+        groups = load_groups(spec)
+        X_train, X_test, y_train, y_test = grouped_train_test_split(
+            X, y, groups, test_size=config.test_size, seed=config.data_seed
+        )
+        tau = adaptive_tau(y_train)
+        # Paper: 200 uniformly distributed samples from input space (not training rows).
+        X_val = sample_uniform_validation_grid(X_train, n=200)
+    except Exception as exc:
+        error = f"{type(exc).__name__}: {exc}"
+        print(f"  Failed to load/split dataset '{spec.name}': {error}")
+        return [_failed_row(spec.name, 0, 0, 0, error=error)]
 
     rows: list[dict] = []
 
@@ -87,9 +93,10 @@ def run_benchmark(
                 backend=config.backend,
             )
         except Exception as exc:
-            print(f"    SR fit failed: {exc}")
+            error = f"{type(exc).__name__}: {exc}"
+            print(f"    SR fit failed: {error}")
             for llm_idx in range(config.n_llm_runs):
-                rows.append(_failed_row(spec.name, fit_idx, llm_idx, sr_seed))
+                rows.append(_failed_row(spec.name, fit_idx, llm_idx, sr_seed, error=error))
             continue
 
         for llm_idx in range(config.n_llm_runs):
@@ -119,10 +126,12 @@ def run_benchmark(
                     "delta_c2": result.delta_c2,
                     "delta_c3": result.delta_c3,
                     "delta_c4": result.delta_c4,
+                    "error_message": "",
                 }
             except Exception as exc:
-                print(f"    LLM run failed: {exc}")
-                row = _failed_row(spec.name, fit_idx, llm_idx, sr_seed)
+                error = f"{type(exc).__name__}: {exc}"
+                print(f"    LLM run failed: {error}")
+                row = _failed_row(spec.name, fit_idx, llm_idx, sr_seed, error=error)
                 row["sr_expression"] = sr.expression_str
                 row["sr_r2_test"] = sr.r2_test
                 row["sr_complexity"] = sr.complexity
@@ -138,10 +147,11 @@ CSV_FIELDNAMES = [
     "sr_expression", "sr_r2_test", "sr_complexity",
     "c_star", "converged", "latency_s",
     "delta_c0", "delta_c1", "delta_c2", "delta_c3", "delta_c4",
+    "error_message",
 ]
 
 
-def _failed_row(dataset: str, fit_idx: int, llm_idx: int, sr_seed: int) -> dict:
+def _failed_row(dataset: str, fit_idx: int, llm_idx: int, sr_seed: int, error: str = "") -> dict:
     return {
         "dataset": dataset,
         "sr_fit_idx": fit_idx,
@@ -158,4 +168,5 @@ def _failed_row(dataset: str, fit_idx: int, llm_idx: int, sr_seed: int) -> dict:
         "delta_c2": -1.0,
         "delta_c3": -1.0,
         "delta_c4": -1.0,
+        "error_message": error,
     }

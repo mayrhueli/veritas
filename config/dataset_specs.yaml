@@ -163,14 +163,11 @@ datasets:
   - name: farrowing
     description: >
       Precision-livestock dataset: accelerometer and farm-management features
-      from 179 sows, predicting remaining time to farrowing (minutes) in the
-      last 48 h before parturition. 80 features, 6864 training instances,
-      grouped by sow. A previously published unconstrained SR model has 559
-      nodes (tree depth 19, 18 active features) — used here as the
-      complexity-sweep baseline.
+      from sows, predicting remaining time to farrowing (hours) in the
+      last ~14 h before parturition. Grouped by sow+litter ('id').
     source: csv
     csv_path: data/farrowing.csv
-    group_column: sow_id
+    group_column: id
     time_column: null       # set to timestamp column to enable time-series windowing
     window_size: null       # null = flat load; set an int to enable sliding windows
     window_step: 1
@@ -178,17 +175,18 @@ datasets:
     noise_std: 0.0
     domain_context: >
       Precision-livestock dataset predicting remaining time to farrowing in
-      minutes. Features are derived from accelerometer readings (lying, standing,
-      walking, eating, drinking) and farm-management records for gestating sows.
-      Activity changes in the last 48 h before parturition are the primary
-      predictors; sow-level grouping must be preserved across train/test splits
-      to avoid data leakage.
+      hours. Features are derived from accelerometer readings (mean, std, trend,
+      FFT energy, autocorrelation) and farm-management records (body condition,
+      injury scores, crating info) for gestating sows. Activity increases in the
+      last 14 h before parturition are the primary predictors. The group column
+      'id' encodes sow+litter and must be preserved across train/test splits to
+      avoid data leakage.
     pysr_binary_ops: ["+", "-", "*"]
     pysr_unary_ops: ["square", "abs"]
     pysr_parsimony: 0.03
     pysr_maxsize: 20
     populations: 20
-    target_column: minutes_to_farrowing
+    target_column: target
 
   # ── 8. Energy Efficiency ──────────────────────────────────────────────────────────────────────────────
   - name: energy_efficiency

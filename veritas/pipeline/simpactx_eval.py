@@ -15,7 +15,6 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
-from sklearn.model_selection import train_test_split
 
 try:
     from symex.sr.dataset_spec import DatasetSpec
@@ -29,6 +28,7 @@ except ImportError as _e:
         f"Missing: {_e}"
     ) from _e
 
+from veritas.pipeline.grouped_split import grouped_train_test_split, load_groups
 from veritas.pipeline.run_instance import Clients, run_instance
 
 
@@ -50,6 +50,7 @@ CSV_FIELDNAMES = [
     "ef_composite", "ef_direction_accuracy", "ef_top_k_coverage", "ef_rank_correlation",
     "local_converged", "local_rounds_used", "local_latency_s",
     "mf_composite", "mf_rho_pdp", "mf_monotonicity", "mf_rho_rank",
+    "error_message",
 ]
 
 
@@ -69,43 +70,49 @@ def run_simpactx_evaluation(
     if config is None:
         config = SimpactxEvalConfig()
 
-    X, y, feature_names = load_dataset(spec, seed=config.data_seed)
-    X_train, X_test, y_train, y_test = train_test_split(
-        X, y, test_size=config.test_size, random_state=config.data_seed
-    )
+    try:
+        X, y, feature_names = load_dataset(spec, seed=config.data_seed)
+        groups = load_groups(spec)
+        X_train, X_test, y_train, y_test = grouped_train_test_split(
+            X, y, groups, test_size=config.test_size, seed=config.data_seed
+        )
 
-    n_instances = min(config.n_instances, len(X_test))
+        n_instances = min(config.n_instances, len(X_test))
 
-    # ── Fit SR model once (for MF computation) ───────────────────────────────
-    print(f"  Fitting SR model for MF computation (seed={config.sr_seed}) …")
-    sr_for_mf = fit_sr(
-        X_train=X_train, y_train=y_train,
-        X_test=X_test, y_test=y_test,
-        spec=spec, feature_names=feature_names,
-        seed=config.sr_seed, n_iterations=config.n_iterations,
-        backend=config.backend,
-    )
+        # ── Fit SR model once (for MF computation) ───────────────────────────────
+        print(f"  Fitting SR model for MF computation (seed={config.sr_seed}) …")
+        sr_for_mf = fit_sr(
+            X_train=X_train, y_train=y_train,
+            X_test=X_test, y_test=y_test,
+            spec=spec, feature_names=feature_names,
+            seed=config.sr_seed, n_iterations=config.n_iterations,
+            backend=config.backend,
+        )
 
-    def predict_fn(X: np.ndarray) -> np.ndarray:
-        return evaluate_expr(sr_for_mf.sympy_expr, X, feature_names)
+        def predict_fn(X: np.ndarray) -> np.ndarray:
+            return evaluate_expr(sr_for_mf.sympy_expr, X, feature_names)
 
-    # ── MF: model-level metric (computed once per dataset) ───────────────────
-    print("  Computing model fidelity (MF) …")
-    shap_global_result = compute_shap(
-        predict_fn=predict_fn,
-        X_train=X_train, X_test=X_test,
-        instance_idx=0,
-        feature_names=feature_names,
-    )
-    mf: MFResult = compute_model_fidelity(
-        predict_fn=predict_fn,
-        X=X_train,
-        y=y_train,
-        feature_names=feature_names,
-        shap_global=shap_global_result.global_importance,
-    )
-    print(f"  MF composite = {mf.composite:.3f}  "
-          f"(rho_pdp={mf.rho_pdp:.2f}, mono={mf.monotonicity:.2f}, rho_rank={mf.rho_rank:.2f})")
+        # ── MF: model-level metric (computed once per dataset) ───────────────────
+        print("  Computing model fidelity (MF) …")
+        shap_global_result = compute_shap(
+            predict_fn=predict_fn,
+            X_train=X_train, X_test=X_test,
+            instance_idx=0,
+            feature_names=feature_names,
+        )
+        mf: MFResult = compute_model_fidelity(
+            predict_fn=predict_fn,
+            X=X_train,
+            y=y_train,
+            feature_names=feature_names,
+            shap_global=shap_global_result.global_importance,
+        )
+        print(f"  MF composite = {mf.composite:.3f}  "
+              f"(rho_pdp={mf.rho_pdp:.2f}, mono={mf.monotonicity:.2f}, rho_rank={mf.rho_rank:.2f})")
+    except Exception as exc:
+        error = f"{type(exc).__name__}: {exc}"
+        print(f"  Failed to load/fit dataset '{spec.name}': {error}")
+        return [_failed_row(spec.name, 0, None, error=error)]
 
     # ── EF: per-instance metric ───────────────────────────────────────────────
     rows: list[dict] = []
@@ -144,10 +151,12 @@ def run_simpactx_evaluation(
                 "mf_rho_pdp": mf.rho_pdp,
                 "mf_monotonicity": mf.monotonicity,
                 "mf_rho_rank": mf.rho_rank,
+                "error_message": "",
             }
         except Exception as exc:
-            print(f"    Instance {idx} failed: {exc}")
-            row = _failed_row(spec.name, idx, mf)
+            error = f"{type(exc).__name__}: {exc}"
+            print(f"    Instance {idx} failed: {error}")
+            row = _failed_row(spec.name, idx, mf, error=error)
 
         rows.append(row)
 
@@ -163,13 +172,29 @@ def write_simpactx_csv(rows: list[dict], path: str | Path) -> None:
         writer.writerows(rows)
 
 
+def append_simpactx_csv(rows: list[dict], path: str | Path) -> None:
+    """Append rows, writing the header only if the file is new/empty.
+
+    Used to write results incrementally (e.g. per dataset in a `--dataset all`
+    run) so a later failure doesn't lose rows already written.
+    """
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    write_header = not path.exists() or path.stat().st_size == 0
+    with open(path, "a", newline="", encoding="utf-8") as f:
+        writer = csv.DictWriter(f, fieldnames=CSV_FIELDNAMES)
+        if write_header:
+            writer.writeheader()
+        writer.writerows(rows)
+
+
 def read_simpactx_csv(path: str | Path) -> list[dict]:
     path = Path(path)
     with open(path, newline="", encoding="utf-8") as f:
         return list(csv.DictReader(f))
 
 
-def _failed_row(dataset: str, instance_idx: int, mf: MFResult | None) -> dict:
+def _failed_row(dataset: str, instance_idx: int, mf: MFResult | None, error: str = "") -> dict:
     return {
         "dataset": dataset,
         "instance_idx": instance_idx,
@@ -189,4 +214,5 @@ def _failed_row(dataset: str, instance_idx: int, mf: MFResult | None) -> dict:
         "mf_rho_pdp": mf.rho_pdp if mf else float("nan"),
         "mf_monotonicity": mf.monotonicity if mf else float("nan"),
         "mf_rho_rank": mf.rho_rank if mf else float("nan"),
+        "error_message": error,
     }

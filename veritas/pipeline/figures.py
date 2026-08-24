@@ -18,6 +18,10 @@ SIMPACT-X figures (from evaluation data):
 
 Farrowing complexity sweep (from the sweep CSV, see complexity_sweep.py):
   fig_accuracy_vs_verifiability — MAE vs convergence rate across maxsize
+
+Ablation study (from the ablation CSV, see ablation.py — paper Table 4):
+  fig_ablation_ef_by_condition — EF per condition (FULL/NO_VALIDATOR/SINGLE_PASS/NO_BRIDGE)
+  fig_bridge_effect            — paired FULL vs NO_BRIDGE EF per instance
 """
 from __future__ import annotations
 
@@ -288,6 +292,77 @@ def fig_sr_vs_explanation_complexity(rows: list[dict], path: str | Path) -> tupl
     fig.savefig(path, dpi=200, bbox_inches="tight")
     plt.close(fig)
     return path, float(r)
+
+
+def fig_ablation_ef_by_condition(rows: list[dict], path: str | Path) -> Path:
+    """Ablation study (paper Table 4): grouped bar of mean EF per condition,
+    one group per dataset, error bars over n_repeats runs.
+
+    rows: ablation CSV rows (ablation.ABLATION_CSV_FIELDNAMES-shaped); rows
+    with a non-empty error_message or ef_composite in (None, "", "nan") are
+    excluded from the aggregation.
+    """
+    import math
+    from collections import defaultdict
+
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+
+    by_dataset_condition: dict[tuple[str, str], list[float]] = defaultdict(list)
+    for row in rows:
+        if row.get("error_message"):
+            continue
+        v = row.get("ef_composite")
+        try:
+            v = float(v)
+        except (TypeError, ValueError):
+            continue
+        if math.isnan(v):
+            continue
+        by_dataset_condition[(row["dataset"], row["condition"])].append(v)
+
+    conditions = [c for c in ["full", "no_validator", "single_pass", "no_bridge"]
+                 if any(cond == c for _, cond in by_dataset_condition)]
+    datasets = sorted({ds for ds, _ in by_dataset_condition})
+
+    if not datasets or not conditions:
+        fig, ax = plt.subplots()
+        ax.text(0.5, 0.5, "Not enough data", ha="center", va="center")
+        fig.savefig(path, dpi=200)
+        plt.close(fig)
+        return path
+
+    condition_labels = {
+        "full": "FULL", "no_validator": "NO_VALIDATOR",
+        "single_pass": "SINGLE_PASS", "no_bridge": "NO_BRIDGE",
+    }
+
+    fig, ax = plt.subplots(figsize=(max(7, 1.6 * len(datasets)), 5))
+    x = np.arange(len(datasets))
+    width = 0.8 / len(conditions)
+    cmap = plt.get_cmap("tab10")
+
+    for i, condition in enumerate(conditions):
+        means = [float(np.mean(by_dataset_condition[(d, condition)]))
+                if by_dataset_condition[(d, condition)] else 0.0 for d in datasets]
+        stds = [float(np.std(by_dataset_condition[(d, condition)]))
+               if by_dataset_condition[(d, condition)] else 0.0 for d in datasets]
+        offset = (i - (len(conditions) - 1) / 2) * width
+        ax.bar(x + offset, means, width, yerr=stds, capsize=3,
+              label=condition_labels.get(condition, condition),
+              color=cmap(i % 10), edgecolor="black")
+
+    ax.set_xticks(x)
+    ax.set_xticklabels(datasets, rotation=20, ha="right")
+    ax.set_ylabel("EF composite")
+    ax.set_ylim(0, 1)
+    ax.set_title("Ablation study: EF by condition")
+    ax.legend(bbox_to_anchor=(0.5, -0.32), loc="upper center", ncol=len(conditions))
+    ax.grid(axis="y", alpha=0.3)
+    fig.tight_layout()
+    fig.savefig(path, dpi=200, bbox_inches="tight")
+    plt.close(fig)
+    return path
 
 
 def fig_bridge_effect(rows: list[dict], path: str | Path) -> Path:

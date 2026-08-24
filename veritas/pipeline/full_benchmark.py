@@ -20,7 +20,6 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
-from sklearn.model_selection import train_test_split
 
 try:
     from symex.explanation.refinement_loop import (
@@ -40,6 +39,7 @@ except ImportError as _e:
         f"Missing: {_e}"
     ) from _e
 
+from veritas.pipeline.grouped_split import grouped_train_test_split, load_groups
 from veritas.pipeline.run_instance import Clients
 
 
@@ -63,6 +63,7 @@ SYMEX_FIELDNAMES = [
     "sr_expression", "sr_r2_test", "sr_complexity",
     "c_star", "converged", "latency_s",
     "delta_c0", "delta_c1", "delta_c2", "delta_c3", "delta_c4",
+    "error_message",
 ]
 
 SIMPACTX_FIELDNAMES = [
@@ -72,6 +73,7 @@ SIMPACTX_FIELDNAMES = [
     "ef_composite", "ef_direction_accuracy", "ef_top_k_coverage", "ef_rank_correlation",
     "local_converged", "local_rounds_used", "local_latency_s",
     "mf_composite", "mf_rho_pdp", "mf_monotonicity", "mf_rho_rank",
+    "error_message",
 ]
 
 
@@ -88,13 +90,22 @@ def run_full_benchmark(
     if config is None:
         config = FullBenchmarkConfig()
 
-    X, y, feature_names = load_dataset(spec, seed=config.data_seed)
-    X_train, X_test, y_train, y_test = train_test_split(
-        X, y, test_size=config.test_size, random_state=config.data_seed
-    )
-    tau = adaptive_tau(y_train)
-    X_val = sample_uniform_validation_grid(X_train, n=200)
-    n_instances = min(config.n_instances, len(X_test))
+    try:
+        X, y, feature_names = load_dataset(spec, seed=config.data_seed)
+        groups = load_groups(spec)
+        X_train, X_test, y_train, y_test = grouped_train_test_split(
+            X, y, groups, test_size=config.test_size, seed=config.data_seed
+        )
+        tau = adaptive_tau(y_train)
+        X_val = sample_uniform_validation_grid(X_train, n=200)
+        n_instances = min(config.n_instances, len(X_test))
+    except Exception as exc:
+        error = f"{type(exc).__name__}: {exc}"
+        print(f"  Failed to load/split dataset '{spec.name}': {error}")
+        return (
+            [_failed_symex_row(spec.name, 0, 0, 0, error=error)],
+            [_failed_simpactx_row(spec.name, 0, 0, 0, error=error)],
+        )
 
     symex_rows: list[dict] = []
     simpactx_rows: list[dict] = []
@@ -113,11 +124,12 @@ def run_full_benchmark(
                 backend=config.backend,
             )
         except Exception as exc:
-            print(f"    SR fit failed: {exc}")
+            error = f"{type(exc).__name__}: {exc}"
+            print(f"    SR fit failed: {error}")
             for llm_idx in range(config.n_llm_runs):
-                symex_rows.append(_failed_symex_row(spec.name, fit_idx, llm_idx, sr_seed))
+                symex_rows.append(_failed_symex_row(spec.name, fit_idx, llm_idx, sr_seed, error=error))
             for inst_idx in range(n_instances):
-                simpactx_rows.append(_failed_simpactx_row(spec.name, fit_idx, sr_seed, inst_idx))
+                simpactx_rows.append(_failed_simpactx_row(spec.name, fit_idx, sr_seed, inst_idx, error=error))
             continue
 
         # ── 2. MF (model-level, once per SR fit) ─────────────────────────────────
@@ -171,14 +183,17 @@ def run_full_benchmark(
                     "delta_c2": ref.delta_c2,
                     "delta_c3": ref.delta_c3,
                     "delta_c4": ref.delta_c4,
+                    "error_message": "",
                 })
                 # Keep the first converged explanation as backbone for SIMPACT-X
                 if best_refinement is None or (ref.converged and not best_refinement.converged):
                     best_refinement = ref
             except Exception as exc:
-                print(f"    LLM run failed: {exc}")
+                error = f"{type(exc).__name__}: {exc}"
+                print(f"    LLM run failed: {error}")
                 symex_rows.append(_failed_symex_row(spec.name, fit_idx, llm_idx, sr_seed,
-                                                     sr.expression_str, sr.r2_test, sr.complexity))
+                                                     sr.expression_str, sr.r2_test, sr.complexity,
+                                                     error=error))
 
         # ── 4. SIMPACT-X evaluation (n_instances) ────────────────────────────
         sr_explanation_backbone = (
@@ -241,11 +256,13 @@ def run_full_benchmark(
                     "mf_rho_pdp": mf.rho_pdp if mf else float("nan"),
                     "mf_monotonicity": mf.monotonicity if mf else float("nan"),
                     "mf_rho_rank": mf.rho_rank if mf else float("nan"),
+                    "error_message": "",
                 })
             except Exception as exc:
-                print(f"    Instance {inst_idx} failed: {exc}")
+                error = f"{type(exc).__name__}: {exc}"
+                print(f"    Instance {inst_idx} failed: {error}")
                 simpactx_rows.append(_failed_simpactx_row(
-                    spec.name, fit_idx, sr_seed, inst_idx, sr, best_refinement, mf
+                    spec.name, fit_idx, sr_seed, inst_idx, sr, best_refinement, mf, error=error
                 ))
 
     return symex_rows, simpactx_rows
@@ -274,7 +291,7 @@ def append_csv(rows: list[dict], fieldnames: list[str], path: str | Path) -> Non
 
 
 def _failed_symex_row(dataset, fit_idx, llm_idx, sr_seed,
-                       expr="", r2=float("nan"), complexity=-1) -> dict:
+                       expr="", r2=float("nan"), complexity=-1, error: str = "") -> dict:
     return {
         "dataset": dataset, "sr_fit_idx": fit_idx, "llm_run_idx": llm_idx,
         "sr_seed": sr_seed, "sr_expression": expr, "sr_r2_test": r2,
@@ -282,11 +299,12 @@ def _failed_symex_row(dataset, fit_idx, llm_idx, sr_seed,
         "latency_s": 0.0,
         "delta_c0": -1.0, "delta_c1": -1.0, "delta_c2": -1.0,
         "delta_c3": -1.0, "delta_c4": -1.0,
+        "error_message": error,
     }
 
 
 def _failed_simpactx_row(dataset, fit_idx, sr_seed, inst_idx,
-                          sr=None, ref=None, mf=None) -> dict:
+                          sr=None, ref=None, mf=None, error: str = "") -> dict:
     return {
         "dataset": dataset, "sr_fit_idx": fit_idx, "sr_seed": sr_seed,
         "instance_idx": inst_idx,
@@ -302,4 +320,5 @@ def _failed_simpactx_row(dataset, fit_idx, sr_seed, inst_idx,
         "mf_rho_pdp": mf.rho_pdp if mf else float("nan"),
         "mf_monotonicity": mf.monotonicity if mf else float("nan"),
         "mf_rho_rank": mf.rho_rank if mf else float("nan"),
+        "error_message": error,
     }

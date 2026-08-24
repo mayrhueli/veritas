@@ -13,7 +13,6 @@ from dataclasses import dataclass, field
 from typing import Optional
 
 import numpy as np
-from sklearn.model_selection import train_test_split
 
 try:
     from symex.explanation.refinement_loop import (
@@ -35,6 +34,8 @@ except ImportError as _e:
         "Run: pip install 'veritas[local]'\n"
         f"Missing: {_e}"
     ) from _e
+
+from veritas.pipeline.grouped_split import grouped_train_test_split, load_groups
 
 
 @dataclass
@@ -192,8 +193,9 @@ def run_instance_from_spec(
 ) -> RunResult:
     """Convenience wrapper that loads data from spec before calling run_instance."""
     X, y, feature_names = load_dataset(spec, seed=data_seed)
-    X_train, X_test, y_train, y_test = train_test_split(
-        X, y, test_size=test_size, random_state=data_seed
+    groups = load_groups(spec)
+    X_train, X_test, y_train, y_test = grouped_train_test_split(
+        X, y, groups, test_size=test_size, seed=data_seed
     )
     return run_instance(
         X_train=X_train, y_train=y_train,

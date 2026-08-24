@@ -30,7 +30,7 @@ except ImportError as _e:
         f"Missing: {_e}"
     ) from _e
 
-from veritas.pipeline.grouped_split import grouped_train_test_split
+from veritas.pipeline.grouped_split import grouped_train_test_split, load_groups
 
 # Clients is imported lazily to avoid forcing symex/simpactx at module load time.
 # The type is used for annotation only; callers must pass a veritas.pipeline.run_instance.Clients.
@@ -95,7 +95,7 @@ def run_complexity_sweep(
     ----------
     arrays:
         Optional pre-loaded ``(X, y, feature_names, groups)`` tuple.  When
-        provided, ``load_dataset`` and ``_load_groups`` are skipped — useful
+        provided, ``load_dataset`` and ``load_groups`` are skipped — useful
         when the data was already loaded by a higher-level wrapper such as
         :func:`~veritas.pipeline.farrowing.run_farrowing_sweep`.
 
@@ -131,7 +131,7 @@ def run_complexity_sweep(
     if arrays is not None:
         X, y, feature_names, groups = arrays
     else:
-        groups = _load_groups(spec)
+        groups = load_groups(spec)
         X, y, feature_names = load_dataset(spec, seed=config.data_seed)
     X_train, X_test, y_train, y_test = grouped_train_test_split(
         X, y, groups, test_size=config.test_size, seed=config.data_seed
@@ -366,30 +366,6 @@ def run_local_eval_fixed_model(
 
 
 # ── helpers ────────────────────────────────────────────────────────────────────────────────────────────────
-
-def _load_groups(spec: DatasetSpec) -> "np.ndarray | None":
-    """Return group labels if spec.group_column is set, else None."""
-    group_col = spec.group_column
-    if not group_col:
-        return None
-    # The spec's csv_path holds the raw data; reload to extract the group column.
-    csv_path = spec.csv_path
-    if not csv_path:
-        return None
-    import pandas as pd
-    try:
-        df = pd.read_csv(csv_path)
-    except FileNotFoundError:
-        raise FileNotFoundError(
-            f"Farrowing data file not found: {csv_path}\n"
-            "Place the CSV at the path declared in config/dataset_specs.yaml."
-        )
-    if group_col not in df.columns:
-        raise ValueError(
-            f"group_column '{group_col}' not found in {csv_path}. "
-            f"Available columns: {list(df.columns)}"
-        )
-    return df[group_col].values
 
 
 def _spec_with_maxsize(spec: "Any", maxsize: int) -> "Any":

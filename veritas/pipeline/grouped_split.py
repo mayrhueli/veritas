@@ -6,8 +6,13 @@ plain sklearn train_test_split so existing callers are unaffected.
 """
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 import numpy as np
 from sklearn.model_selection import train_test_split
+
+if TYPE_CHECKING:
+    from symex.sr.dataset_spec import DatasetSpec
 
 
 def grouped_train_test_split(
@@ -53,3 +58,57 @@ def grouped_train_test_split(
     train_mask = ~test_mask
 
     return X[train_mask], X[test_mask], y[train_mask], y[test_mask]
+
+
+def load_groups(spec: "DatasetSpec") -> "np.ndarray | None":
+    """Return group labels for a CSV-backed spec's group_column, or None.
+
+    Re-reads the CSV declared by ``spec.csv_path`` to pull out
+    ``spec.group_column``, since :func:`symex.sr.fitter.load_dataset` drops
+    it from the feature matrix. Returns None when the spec has no
+    group_column (or no csv_path) — callers should treat that as "no
+    grouping needed" and pass groups=None to :func:`grouped_train_test_split`.
+
+    The returned array is filtered with the *same* row-validity mask that
+    :func:`symex.sr.fitter.load_dataset` used to build X/y (via the shared
+    :func:`symex.sr.fitter.csv_row_valid_mask` helper) — group_column is read
+    from a separate, independent CSV read, so without applying the identical
+    filter here, any row dropped by NaN-filtering on the feature/target side
+    would leave the groups array longer than X/y, and
+    :func:`grouped_train_test_split`'s boolean-mask indexing would raise an
+    IndexError ("boolean index did not match indexed array").
+    """
+    group_col = spec.group_column
+    if not group_col:
+        return None
+    csv_path = spec.csv_path
+    if not csv_path:
+        return None
+
+    import pandas as pd
+    try:
+        df = pd.read_csv(csv_path)
+    except FileNotFoundError:
+        raise FileNotFoundError(
+            f"Data file not found for dataset '{spec.name}': {csv_path}\n"
+            "Place the CSV at the path declared in config/dataset_specs.yaml."
+        )
+    if group_col not in df.columns:
+        raise ValueError(
+            f"group_column '{group_col}' not found in {csv_path}. "
+            f"Available columns: {list(df.columns)}"
+        )
+
+    groups = df[group_col].values
+    from symex.sr.fitter import csv_row_valid_mask
+    valid_mask = csv_row_valid_mask(spec)
+    if valid_mask is not None:
+        if len(valid_mask) != len(groups):
+            raise ValueError(
+                f"Row-count mismatch while aligning group labels for dataset "
+                f"'{spec.name}': the CSV has {len(groups)} rows but the "
+                f"row-validity mask computed {len(valid_mask)}. This should "
+                "not happen — both are derived from the same CSV read."
+            )
+        groups = groups[valid_mask]
+    return groups

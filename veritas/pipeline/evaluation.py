@@ -29,6 +29,25 @@ def write_csv(rows: list[dict], path: str | Path) -> None:
             writer.writerow(complete)
 
 
+def append_csv(rows: list[dict], path: str | Path) -> None:
+    """Append benchmark rows to CSV, writing the header only if the file is new/empty.
+
+    Used to write results incrementally (e.g. per dataset in a `--dataset all`
+    run) so a later failure doesn't lose rows already written.
+    """
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    write_header = not path.exists() or path.stat().st_size == 0
+
+    with open(path, "a", newline="", encoding="utf-8") as f:
+        writer = csv.DictWriter(f, fieldnames=CSV_FIELDNAMES, extrasaction="ignore")
+        if write_header:
+            writer.writeheader()
+        for row in rows:
+            complete = {k: row.get(k, -1) for k in CSV_FIELDNAMES}
+            writer.writerow(complete)
+
+
 def read_csv(path: str | Path) -> list[dict]:
     with open(path, newline="", encoding="utf-8") as f:
         reader = csv.DictReader(f)
