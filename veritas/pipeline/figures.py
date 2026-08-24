@@ -23,17 +23,65 @@ Ablation study (from the ablation CSV, see ablation.py — paper Table 4):
   fig_ablation_ef_by_condition — EF per condition (FULL/NO_VALIDATOR/SINGLE_PASS/NO_BRIDGE)
   fig_bridge_effect            — paired FULL vs NO_BRIDGE EF per instance
 """
-from __future__ import annotations
 
 from pathlib import Path
 
 import matplotlib
-
 matplotlib.use("Agg")
 
 import matplotlib.pyplot as plt
 import numpy as np
 from scipy.stats import pearsonr
+
+
+# -----------------------------------------------------------------------------
+# Global plotting style
+# -----------------------------------------------------------------------------
+
+plt.style.use("seaborn-v0_8-whitegrid")
+
+matplotlib.rcParams.update({
+    "font.size": 11,
+    "axes.titlesize": 14,
+    "axes.labelsize": 12,
+    "axes.titleweight": "bold",
+
+    "xtick.labelsize": 10,
+    "ytick.labelsize": 10,
+
+    "legend.fontsize": 10,
+
+    "axes.spines.top": False,
+    "axes.spines.right": False,
+
+    "axes.facecolor": "white",
+    "figure.facecolor": "white",
+
+    "grid.alpha": 0.4,
+    "grid.color": "#D1D5DB",
+    "grid.linestyle": "-",
+
+    "savefig.bbox": "tight",
+})
+
+
+PRIMARY = "#003a7d"
+SECONDARY = "#ff66cc"
+ACCENT = "#ff9933"
+
+PALETTE = [
+    "#003a7d",
+    "#ff66cc",
+    "#ff9933",
+    "#008dff",
+    "#4ecb8d",
+    "#c701ff",
+    "#f9e858",
+    "#d83034",
+    "#c8c8c8",
+]
+
+
 
 
 def fig_mf_bar(
@@ -50,12 +98,24 @@ def fig_mf_bar(
 
     fig, ax = plt.subplots(figsize=(7, 4))
     x = np.arange(len(datasets))
-    ax.bar(x, means, yerr=stds, capsize=4, color="steelblue", edgecolor="black")
+    #ax.bar(x, means, yerr=stds, capsize=4, color="steelblue", edgecolor="black")
+
+    ax.bar(
+        x,
+        means,
+        yerr=stds,
+        capsize=4,
+        color=PRIMARY,
+        edgecolor="none",
+        alpha=0.9,
+    )
+    
     ax.set_xticks(x)
     ax.set_xticklabels(datasets, rotation=20, ha="right")
     ax.set_ylabel("composite MF")
     ax.set_ylim(0, 1)
-    ax.set_title("Model fidelity per dataset")
+    #ax.set_title("Model fidelity per dataset")
+    ax.set_title("Model Fidelity per Dataset", pad=15)
     ax.grid(axis="y", alpha=0.3)
     fig.tight_layout()
     fig.savefig(path, dpi=200)
@@ -81,14 +141,51 @@ def fig_radar_mf_ef(
     ef_vals = [ef[d] for d in datasets] + [ef[datasets[0]]]
 
     fig, ax = plt.subplots(figsize=(6, 6), subplot_kw={"polar": True})
-    ax.plot(angles, mf_vals, "o-", linewidth=2, label="MF (model fidelity)")
-    ax.fill(angles, mf_vals, alpha=0.15)
-    ax.plot(angles, ef_vals, "s-", linewidth=2, label="EF (explanation fidelity)")
-    ax.fill(angles, ef_vals, alpha=0.15)
+    ax.plot(
+        angles,
+        mf_vals,
+        color=PRIMARY,
+        linewidth=2.5,
+        marker="o",
+        markersize=6,
+        label="MF (model fidelity)",
+    )
+
+    ax.fill(
+        angles,
+        mf_vals,
+        color=PRIMARY,
+        alpha=0.12,
+    )
+
+    ax.plot(
+        angles,
+        ef_vals,
+        color=SECONDARY,
+        linewidth=2.5,
+        marker="o",
+        markersize=6,
+        label="EF (explanation fidelity)",
+    )
+
+    ax.fill(
+        angles,
+        ef_vals,
+        color=SECONDARY,
+        alpha=0.12,
+    )
     ax.set_xticks(angles[:-1])
     ax.set_xticklabels(datasets)
+    ax.tick_params(axis="x", pad=12)
+    for label, angle in zip(ax.get_xticklabels(), angles[:-1]):
+        if np.cos(angle) >= 0:
+            label.set_ha("left")
+        else:
+            label.set_ha("right")
+
     ax.set_ylim(0, 1)
-    ax.set_title("Cross-domain fidelity")
+    #ax.set_title("Cross-domain fidelity")
+    ax.set_title("Cross-domain Fidelity", pad=25)
     ax.legend(bbox_to_anchor=(0.5, -0.32), loc="upper center", ncol=3)
     fig.tight_layout()
     fig.savefig(path, dpi=200, bbox_inches="tight")
@@ -113,16 +210,17 @@ def fig_ef_vs_human(
 
     fig, ax = plt.subplots(figsize=(7, 5))
     unique = sorted(set(datasets))
-    cmap = plt.get_cmap("tab10")
+    colors = PALETTE
     for i, ds in enumerate(unique):
         mask = np.array([d == ds for d in datasets])
-        ax.scatter(ef_arr[mask], h_arr[mask], s=30, alpha=0.7,
-                   color=cmap(i % 10), label=ds)
+        
+        ax.scatter(ef_arr[mask], h_arr[mask], s=60, alpha=0.75,edgecolors="white",linewidths=0.6,
+                   color=colors[i % len(colors)], label=ds)
 
     if len(ef_arr) >= 2 and np.std(ef_arr) > 0:
         slope, intercept = np.polyfit(ef_arr, h_arr, 1)
         xs = np.linspace(ef_arr.min(), ef_arr.max(), 50)
-        ax.plot(xs, slope * xs + intercept, "k--", linewidth=1.5)
+        ax.plot(xs, slope * xs + intercept, color="#111827", linestyle="--", linewidth=2)
 
     ax.set_xlabel("EF (explanation fidelity)")
     ax.set_ylabel("human rating H (1-5)")
@@ -169,7 +267,7 @@ def fig_cumulative_pass_rate(
         by_dataset[row["dataset"]].append(row)
 
     fig, ax = plt.subplots(figsize=(8, 5))
-    cmap = plt.get_cmap("tab10")
+    colors = PALETTE
 
     for i, (dataset, ds_rows) in enumerate(sorted(by_dataset.items())):
         n_total = len(ds_rows)
@@ -183,7 +281,7 @@ def fig_cumulative_pass_rate(
         cum_pct = np.cumsum(cumulative) / n_total * 100
 
         xs = list(range(5))
-        color = cmap(i % 10)
+        color = colors[i % len(colors)]
         ax.step(xs, cum_pct, where="post", linewidth=2,
                 color=color, label=dataset, marker="o", markersize=5)
 
@@ -216,15 +314,36 @@ def fig_c_star_boxplot(rows: list[dict], path: str | Path) -> Path:
     data = [by_dataset[d] for d in datasets]
 
     fig, ax = plt.subplots(figsize=(8, 5))
-    bp = ax.boxplot(data, patch_artist=True, showfliers=False,
-                    medianprops={"color": "black", "linewidth": 2})
-    cmap = plt.get_cmap("tab10")
+    #bp = ax.boxplot(data, patch_artist=True, showfliers=False,
+    #                medianprops={"color": "black", "linewidth": 2})
+    bp = ax.boxplot(
+        data,
+        patch_artist=True,
+        showfliers=False,
+        widths=0.6,
+        medianprops={
+            "color": "#111827",
+            "linewidth": 2.2,
+        },
+        whiskerprops={
+            "color": "#6B7280",
+            "linewidth": 1.2,
+        },
+        capprops={
+            "color": "#6B7280",
+            "linewidth": 1.2,
+        },
+    )
+    colors = PALETTE
     for i, (patch, vals) in enumerate(zip(bp["boxes"], data)):
-        patch.set_facecolor(cmap(i % 10))
-        patch.set_alpha(0.6)
+        #patch.set_facecolor(colors[i % len(colors)])
+        #patch.set_alpha(0.6)
+        patch.set_facecolor(PALETTE[i % len(PALETTE)])
+        patch.set_alpha(0.75)
+        patch.set_edgecolor("none")
         jitter = np.random.default_rng(i).uniform(-0.15, 0.15, len(vals))
-        ax.scatter([i + 1 + j for j in jitter], vals, s=15, alpha=0.7,
-                   color=cmap(i % 10), zorder=3)
+        ax.scatter([i + 1 + j for j in jitter], vals,s=60, alpha=0.75,edgecolors="white",linewidths=0.6,
+                   color=colors[i % len(colors)], zorder=3)
 
     ax.set_xticks(range(1, len(datasets) + 1))
     ax.set_xticklabels(datasets, rotation=20, ha="right")
@@ -237,6 +356,222 @@ def fig_c_star_boxplot(rows: list[dict], path: str | Path) -> Path:
     fig.savefig(path, dpi=200, bbox_inches="tight")
     plt.close(fig)
     return path
+
+#### variante 2
+
+def fig_c_star_boxplot(rows: list[dict], path: str | Path) -> Path:
+    from pathlib import Path
+    from collections import defaultdict
+
+    import numpy as np
+    import pandas as pd
+    import matplotlib.pyplot as plt
+    import seaborn as sns
+
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+
+    records = []
+    for row in rows:
+        if row.get("converged") and int(row.get("c_star", -1)) >= 0:
+            records.append(
+                {
+                    "dataset": row["dataset"],
+                    "c_star": int(row["c_star"]),
+                }
+            )
+
+    df = pd.DataFrame(records)
+
+    sns.set_theme(style="whitegrid", context="talk")
+
+    fig, ax = plt.subplots(figsize=(9, 5))
+
+    # Violin
+    sns.violinplot(
+        data=df,
+        x="dataset",
+        y="c_star",
+        palette=PALETTE,
+        inner=None,
+        cut=0,
+        linewidth=0,
+        ax=ax,
+    )
+
+    # Boxplot darüber
+    sns.boxplot(
+        data=df,
+        x="dataset",
+        y="c_star",
+        width=0.25,
+        showcaps=True,
+        showfliers=False,
+        boxprops={"facecolor": "white", "zorder": 3},
+        whiskerprops={"linewidth": 1.5},
+        medianprops={"color": "#111827", "linewidth": 2},
+        ax=ax,
+    )
+
+    # Punkte
+    sns.stripplot(
+        data=df,
+        x="dataset",
+        y="c_star",
+        palette=PALETTE,
+        size=7,
+        jitter=0.16,
+        alpha=0.7,
+        edgecolor="white",
+        linewidth=0.5,
+        ax=ax,
+    )
+
+    ax.set_ylabel("Min. explanation complexity c*")
+    ax.set_xlabel("")
+    ax.set_title("Distribution of minimum explanation complexity needed")
+
+    ax.set_yticks(range(5))
+    ax.set_yticklabels(
+        ["c0\ntrend", "c1\ndir.", "c2\nmag.", "c3\ninter.", "c4\nfull"]
+    )
+
+    plt.xticks(rotation=20, ha="right")
+    plt.tight_layout()
+
+    fig.savefig(path, dpi=300, bbox_inches="tight")
+    plt.close(fig)
+
+    return path
+
+### variante 3
+def fig_c_star_boxplot(rows: list[dict], path: str | Path) -> Path:
+    """symex Fig 4: violin + boxplot of c* per dataset."""
+
+    from pathlib import Path
+
+    import pandas as pd
+    import matplotlib.pyplot as plt
+    import seaborn as sns
+    from matplotlib.patches import Patch
+
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+
+    records = []
+    for row in rows:
+        if row.get("converged") and int(row.get("c_star", -1)) >= 0:
+            records.append(
+                {
+                    "dataset": row["dataset"],
+                    "c_star": int(row["c_star"]),
+                }
+            )
+
+    if not records:
+        fig, ax = plt.subplots()
+        ax.text(0.5, 0.5, "Not enough data", ha="center", va="center")
+        fig.savefig(path, dpi=300)
+        plt.close(fig)
+        return path
+
+    df = pd.DataFrame(records)
+
+    datasets = sorted(df["dataset"].unique())
+
+    fig, ax = plt.subplots(figsize=(9, 5))
+
+    sns.violinplot(
+        data=df,
+        x="dataset",
+        y="c_star",
+        order=datasets,
+        palette=PALETTE,
+        inner=None,
+        cut=0,
+        linewidth=1,
+        saturation=0.9,
+        ax=ax,
+    )
+
+    sns.boxplot(
+        data=df,
+        x="dataset",
+        y="c_star",
+        order=datasets,
+        width=0.18,
+        showfliers=False,
+        boxprops={
+            "facecolor": "white",
+            "edgecolor": "#374151",
+            "linewidth": 1.5,
+        },
+        medianprops={
+            "color": "#111827",
+            "linewidth": 2.5,
+        },
+        whiskerprops={
+            "color": "#374151",
+            "linewidth": 1.2,
+        },
+        capprops={
+            "color": "#374151",
+            "linewidth": 1.2,
+        },
+        ax=ax,
+    )
+
+    legend_handles = [
+        Patch(
+            facecolor=PALETTE[i % len(PALETTE)],
+            edgecolor="none",
+            label=dataset,
+        )
+        for i, dataset in enumerate(datasets)
+    ]
+
+    ax.legend(
+        handles=legend_handles,
+        title="Dataset",
+        title_fontsize=13,
+        fontsize=12,
+        bbox_to_anchor=(0.5, -0.20),
+        loc="upper center",
+        ncol=min(4, len(datasets)),
+        frameon=False,
+    )
+
+    ax.set_xticks([])
+    ax.set_xlabel("")
+
+    ax.set_ylabel("Min. explanation complexity c*")
+
+    ax.set_yticks(range(5))
+    ax.set_yticklabels(
+        [
+            "c0 trend",
+            "c1 dir.",
+            "c2 mag.",
+            "c3 inter.",
+            "c4 full",
+        ]
+    )
+
+    ax.set_title(
+        "Distribution of Minimum Explanation Complexity Needed",
+        pad=15,
+    )
+
+    ax.grid(axis="y", alpha=0.25)
+
+    sns.despine()
+
+    fig.tight_layout()
+    fig.savefig(path, dpi=300, bbox_inches="tight")
+    plt.close(fig)
+
+    return path
+
 
 
 def fig_sr_vs_explanation_complexity(rows: list[dict], path: str | Path) -> tuple[Path, float]:
@@ -271,15 +606,15 @@ def fig_sr_vs_explanation_complexity(rows: list[dict], path: str | Path) -> tupl
 
     fig, ax = plt.subplots(figsize=(7, 5))
     unique = sorted(set(labels))
-    cmap = plt.get_cmap("tab10")
+    colors = PALETTE
     for i, ds in enumerate(unique):
         mask = np.array([l == ds for l in labels])
         ax.scatter(xs_arr[mask], ys_arr[mask] + np.random.default_rng(i).uniform(-0.1, 0.1, mask.sum()),
-                   s=20, alpha=0.6, color=cmap(i % 10), label=ds)
+                   s=60, alpha=0.75,edgecolors="white",linewidths=0.6, color=colors[i % len(colors)], label=ds)
 
     slope, intercept = np.polyfit(xs_arr, ys_arr, 1)
     xline = np.linspace(xs_arr.min(), xs_arr.max(), 50)
-    ax.plot(xline, slope * xline + intercept, "k--", linewidth=1.5,
+    ax.plot(xline, slope * xline + intercept, color="#111827", linestyle="--", linewidth=2,
             label=f"slope = +{slope:.2f}")
 
     ax.set_xlabel("SR expression complexity (node count)")
@@ -340,7 +675,7 @@ def fig_ablation_ef_by_condition(rows: list[dict], path: str | Path) -> Path:
     fig, ax = plt.subplots(figsize=(max(7, 1.6 * len(datasets)), 5))
     x = np.arange(len(datasets))
     width = 0.8 / len(conditions)
-    cmap = plt.get_cmap("tab10")
+    colors = PALETTE
 
     for i, condition in enumerate(conditions):
         means = [float(np.mean(by_dataset_condition[(d, condition)]))
@@ -350,7 +685,7 @@ def fig_ablation_ef_by_condition(rows: list[dict], path: str | Path) -> Path:
         offset = (i - (len(conditions) - 1) / 2) * width
         ax.bar(x + offset, means, width, yerr=stds, capsize=3,
               label=condition_labels.get(condition, condition),
-              color=cmap(i % 10), edgecolor="black")
+              color=colors[i % len(colors)], edgecolor="black")
 
     ax.set_xticks(x)
     ax.set_xticklabels(datasets, rotation=20, ha="right")
@@ -411,7 +746,7 @@ def fig_bridge_effect(rows: list[dict], path: str | Path) -> Path:
     fig, axes = plt.subplots(1, n_ds, figsize=(max(4, 3 * n_ds), 5),
                              sharey=True, squeeze=False)
 
-    cmap = plt.get_cmap("tab10")
+    colors = PALETTE
 
     for col, ds in enumerate(datasets):
         ax = axes[0][col]
@@ -422,7 +757,7 @@ def fig_bridge_effect(rows: list[dict], path: str | Path) -> Path:
             y_no = bridge_index[key]
             y_full = full_index[key]
             ax.plot([0, 1], [y_no, y_full], color=color, alpha=0.35, linewidth=0.8)
-            ax.scatter([0, 1], [y_no, y_full], color=color, s=18, alpha=0.7, zorder=3)
+            ax.scatter([0, 1], [y_no, y_full], color=color, s=60, alpha=0.75,edgecolors="white",linewidths=0.6, zorder=3)
 
         diffs = np.array([full_index[k] - bridge_index[k] for k in ds_keys])
         mean_diff = float(diffs.mean())
@@ -443,7 +778,7 @@ def fig_bridge_effect(rows: list[dict], path: str | Path) -> Path:
     fig.suptitle("Bridge effect: NO_BRIDGE vs FULL EF (paired by instance)", y=1.01)
     # Dummy legend entry for the line colour meaning.
     handles = [
-        plt.Line2D([0], [0], color=cmap(i % 10), label=ds)
+        plt.Line2D([0], [0], color=colors[i % len(colors)], label=ds)
         for i, ds in enumerate(datasets)
     ]
     fig.legend(handles=handles, bbox_to_anchor=(0.5, -0.32), loc="upper center",
@@ -474,9 +809,13 @@ def fig_variance_decomposition(
 
     fig, ax = plt.subplots(figsize=(8, 4))
     ax.bar(x - width / 2, sr_vars, width, label="SR variance (different PySR fits)",
-           color="steelblue", edgecolor="black")
+           color=PRIMARY,
+           edgecolor="none",
+           alpha=0.9,)
     ax.bar(x + width / 2, llm_vars, width, label="LLM variance (same expression)",
-           color="darkorange", edgecolor="black")
+           color=ACCENT,
+           edgecolor="none",
+           alpha=0.9,)
 
     ax.set_xticks(x)
     ax.set_xticklabels(datasets, rotation=20, ha="right")
@@ -531,17 +870,17 @@ def fig_accuracy_vs_verifiability(rows: list[dict], path: str | Path) -> Path:
     fig, ax1 = plt.subplots(figsize=(7, 5))
     ax2 = ax1.twinx()
 
-    ax1.errorbar(maxsizes, mae_means, yerr=mae_stds, marker="o", color="steelblue",
-                capsize=4, label="MAE (test)")
+    ax1.errorbar(maxsizes, mae_means, yerr=mae_stds, marker="o", color=PRIMARY,
+                capsize=4, label="MAE (test)", linewidth=2.5, markersize=6)
     ax1.set_xlabel("SR maxsize (expression complexity budget)")
-    ax1.set_ylabel("MAE (test)", color="steelblue")
-    ax1.tick_params(axis="y", labelcolor="steelblue")
+    ax1.set_ylabel("MAE (test)", color=PRIMARY)
+    ax1.tick_params(axis="y", labelcolor=PRIMARY)
 
-    ax2.plot(maxsizes, conv_rates, marker="s", linestyle="--", color="darkorange",
-             label="Convergence rate")
-    ax2.set_ylabel("Convergence rate", color="darkorange")
+    ax2.plot(maxsizes, conv_rates, marker="s", linestyle="--", color=SECONDARY,
+             label="Convergence rate", linewidth=2.5, markersize=6)
+    ax2.set_ylabel("Convergence rate", color=SECONDARY)
     ax2.set_ylim(0, 1.05)
-    ax2.tick_params(axis="y", labelcolor="darkorange")
+    ax2.tick_params(axis="y", labelcolor=SECONDARY)
 
     ax1.set_title("Accuracy vs verifiability across SR complexity")
     lines1, labels1 = ax1.get_legend_handles_labels()
