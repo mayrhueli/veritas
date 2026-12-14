@@ -25,7 +25,7 @@ body {
   min-height: 100vh;
 }
 
-/* ── Layout ── */
+/* Layout */
 .shell {
   display: grid;
   grid-template-columns: 260px 1fr;
@@ -98,7 +98,7 @@ main {
   overflow-y: auto;
 }
 
-/* ── Cards / Panels ── */
+/* Cards / Panels */
 .card {
   background: var(--surface);
   border: 1px solid var(--border);
@@ -118,7 +118,7 @@ main {
 h2 { font-size: 20px; font-weight: 700; margin-bottom: 20px; }
 h3 { font-size: 15px; font-weight: 600; margin-bottom: 10px; }
 
-/* ── Form controls ── */
+/* Form controls */
 label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; margin-top: 12px; }
 label:first-child { margin-top: 0; }
 
@@ -140,7 +140,7 @@ textarea { resize: vertical; min-height: 80px; }
 .row { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
 .row2 { display: grid; gap: 12px; grid-template-columns: 1fr 1fr; }
 
-/* ── Buttons ── */
+/* Buttons */
 .btn {
   display: inline-flex;
   align-items: center;
@@ -160,7 +160,7 @@ textarea { resize: vertical; min-height: 80px; }
 .btn-sm { padding: 5px 10px; font-size: 12px; }
 .btn-group { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
 
-/* ── Metrics ── */
+/* Metrics */
 .metrics { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
 .metric {
   background: var(--surface2);
@@ -172,7 +172,7 @@ textarea { resize: vertical; min-height: 80px; }
 .metric .value { font-size: 22px; font-weight: 700; color: var(--accent); }
 .metric .label { font-size: 11px; color: var(--muted); margin-top: 2px; }
 
-/* ── Badges ── */
+/* Badges */
 .badge {
   display: inline-block;
   padding: 2px 8px;
@@ -184,7 +184,7 @@ textarea { resize: vertical; min-height: 80px; }
 .badge-err { background: rgba(248,113,113,.15); color: var(--danger); }
 .badge-warn { background: rgba(251,191,36,.15); color: var(--warning); }
 
-/* ── Code ── */
+/* Code */
 pre, code {
   font-family: 'JetBrains Mono', 'Fira Code', monospace;
   font-size: 12px;
@@ -199,14 +199,14 @@ pre {
   word-break: break-word;
 }
 
-/* ── Tables ── */
+/* Tables */
 .tbl-wrap { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; font-size: 12px; }
 th { text-align: left; color: var(--muted); font-weight: 500; padding: 8px 10px; border-bottom: 1px solid var(--border); }
 td { padding: 8px 10px; border-bottom: 1px solid rgba(46,50,80,.5); }
 tr:hover td { background: var(--surface2); }
 
-/* ── Bar chart ── */
+/* Bar chart */
 .barchart { display: flex; flex-direction: column; gap: 6px; }
 .bar-row { display: flex; align-items: center; gap: 8px; }
 .bar-label { width: 110px; text-align: right; font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -215,7 +215,7 @@ tr:hover td { background: var(--surface2); }
 .bar-fill.neg { background: var(--danger); }
 .bar-val { width: 60px; font-size: 11px; color: var(--muted); }
 
-/* ── Step indicator ── */
+/* Step indicator */
 .steps { display: flex; gap: 0; margin-bottom: 24px; }
 .step {
   flex: 1;
@@ -249,7 +249,7 @@ tr:hover td { background: var(--surface2); }
 .step.active .step-num { background: var(--accent); color: #fff; border-color: var(--accent); }
 .step.done, .step.active { color: var(--text); }
 
-/* ── Log / spinner ── */
+/* Log / spinner */
 .log-box {
   background: var(--bg);
   border: 1px solid var(--border);
@@ -277,7 +277,7 @@ tr:hover td { background: var(--surface2); }
 }
 @keyframes spin { to { transform: rotate(360deg); } }
 
-/* ── Upload zone ── */
+/* Upload zone */
 .upload-zone {
   border: 2px dashed var(--border);
   border-radius: var(--radius);
@@ -290,11 +290,11 @@ tr:hover td { background: var(--surface2); }
 .upload-zone:hover, .upload-zone.drag { border-color: var(--accent); background: rgba(108,143,255,.05); }
 .upload-zone input { display: none; }
 
-/* ── Section hidden/visible ── */
+/* Section hidden/visible */
 .page { display: none; }
 .page.active { display: block; }
 
-/* ── Explanation text ── */
+/* Explanation text */
 .explanation-box {
   background: var(--surface2);
   border-left: 3px solid var(--accent);
@@ -305,7 +305,7 @@ tr:hover td { background: var(--surface2); }
   color: var(--text);
 }
 
-/* ── Prototype cards ── */
+/* Prototype cards */
 .proto-grid { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
 .proto-card {
   background: var(--surface2);
@@ -317,7 +317,7 @@ tr:hover td { background: var(--surface2); }
 .proto-card .dist { color: var(--accent); font-weight: 600; }
 .proto-card .target { color: var(--success); font-weight: 600; }
 
-/* ── Delta table ── */
+/* Delta table */
 .delta-row { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
 .delta-level { width: 28px; font-weight: 600; color: var(--accent); }
 .delta-bar { flex: 1; height: 10px; background: var(--surface2); border-radius: 3px; overflow: hidden; }
@@ -326,7 +326,7 @@ tr:hover td { background: var(--surface2); }
 .delta-val { width: 70px; font-size: 11px; color: var(--muted); text-align: right; }
 .delta-status { font-size: 11px; width: 50px; }
 
-/* ── Error banner ── */
+/* Error banner */
 .alert {
   padding: 12px 14px;
   border-radius: var(--radius);
@@ -337,7 +337,7 @@ tr:hover td { background: var(--surface2); }
 .alert-ok { background: rgba(52,211,153,.1); border: 1px solid rgba(52,211,153,.3); color: var(--success); }
 .alert-info { background: rgba(108,143,255,.1); border: 1px solid rgba(108,143,255,.3); color: var(--accent); }
 
-/* ── Responsive ── */
+/* Responsive */
 @media (max-width: 800px) {
   .shell { grid-template-columns: 1fr; grid-template-rows: auto; }
   aside { display: none; }

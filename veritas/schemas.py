@@ -1,17 +1,13 @@
-"""Pydantic schemas for the veritas REST API and its HTTP clients.
+"""Request and response models of veritas and of the two services it calls.
 
-These schemas are intentionally self-contained — they do not import from
-symex or simpactx — so that veritas can be extracted to its own repo
-without changes to this file.
+veritas does not import symex or simpactx. The models above the "veritas"
+line are its own copy of the services' wire format; tests/test_contract.py
+compares them with the services' models.
 """
 from __future__ import annotations
 
-from typing import Optional
-
 from pydantic import BaseModel
 
-
-# ── Shared sub-schemas (mirrored from symex / simpactx for wire isolation) ─────
 
 class SRFitConfig(BaseModel):
     pysr_binary_ops: list[str] = ["+", "-", "*", "/"]
@@ -19,6 +15,18 @@ class SRFitConfig(BaseModel):
     pysr_parsimony: float = 0.0032
     pysr_maxsize: int = 20
     populations: int = 15
+
+
+class SRFitRequest(BaseModel):
+    X_train: list[list[float]]
+    y_train: list[float]
+    X_test: list[list[float]]
+    y_test: list[float]
+    feature_names: list[str]
+    sr_config: SRFitConfig = SRFitConfig()
+    seed: int = 0
+    n_iterations: int = 40
+    backend: str = "pysr"
 
 
 class SRResultResponse(BaseModel):
@@ -29,16 +37,34 @@ class SRResultResponse(BaseModel):
     feature_names: list[str]
 
 
+class SRExplainRequest(BaseModel):
+    expression_str: str
+    feature_names: list[str]
+    domain_context: str
+    X_train: list[list[float]]
+    y_train: list[float]
+
+
 class RefinementResponse(BaseModel):
     explanation: str
     c_star: int
     converged: bool
     latency_s: float
-    delta_c0: float
-    delta_c1: float
-    delta_c2: float
-    delta_c3: float
-    delta_c4: float
+    # -1: level not reached. null: extraction failed at that level.
+    delta_c0: float | None
+    delta_c1: float | None
+    delta_c2: float | None
+    delta_c3: float | None
+    delta_c4: float | None
+
+
+class SHAPRequest(BaseModel):
+    expression_str: str
+    feature_names: list[str]
+    X_train: list[list[float]]
+    X_test: list[list[float]]
+    instance_idx: int
+    max_background: int = 100
 
 
 class SHAPResponse(BaseModel):
@@ -46,11 +72,43 @@ class SHAPResponse(BaseModel):
     local_values: dict[str, float]
 
 
+class PrototypesRequest(BaseModel):
+    X_train: list[list[float]]
+    y_train: list[float]
+    instance: list[float]
+    feature_names: list[str]
+    k: int = 3
+    shap_local: dict[str, float] | None = None
+    top_k_shap: int = 8
+    groups: list | None = None
+    instance_group: str | None = None
+
+
 class PrototypeItem(BaseModel):
     index: int
     feature_values: dict[str, float]
     target_value: float
     distance_to_instance: float
+
+
+class LocalExplainRequest(BaseModel):
+    shap_local: dict[str, float]
+    feature_names: list[str]
+    domain_context: str
+    instance_values: dict[str, float] = {}
+    predicted_value: float | None = None
+    sr_explanation: str | None = None
+    prototypes: list[PrototypeItem] = []
+    use_validator: bool = True
+    max_rounds: int = 3
+    top_k: int = 3
+
+
+class EFRequest(BaseModel):
+    explanation: str
+    shap_local: dict[str, float]
+    feature_names: list[str]
+    top_k: int = 3
 
 
 class EFResponse(BaseModel):
@@ -65,78 +123,32 @@ class EFResponse(BaseModel):
 
 class LocalExplainResponse(BaseModel):
     explanation: str
-    ef: Optional[EFResponse]
+    ef: EFResponse | None
     rounds_used: int
     converged: bool
     latency_s: float
 
 
-# ── symex client request schemas ────────────────────────────────────────────────
-
-class SRFitRequest(BaseModel):
-    X_train: list[list[float]]
-    y_train: list[float]
-    X_test: list[list[float]]
-    y_test: list[float]
-    feature_names: list[str]
-    sr_config: SRFitConfig = SRFitConfig()
-    seed: int = 0
-    n_iterations: int = 40
-    backend: str = "pysr"
+# veritas
 
 
-class SRExplainRequest(BaseModel):
+class MFRequest(BaseModel):
     expression_str: str
     feature_names: list[str]
-    domain_context: str
-    X_train: list[list[float]]
-    y_train: list[float]
+    X: list[list[float]]
+    y: list[float]
+    shap_global: dict[str, float]
 
 
-# ── simpactx client request schemas ───────────────────────────────────────────────
+class MFResponse(BaseModel):
+    rho_pdp: float
+    monotonicity: float
+    rho_rank: float
+    composite: float
+    per_feature_pdp_corr: dict[str, float]
+    per_feature_monotonicity: dict[str, float]
+    permutation_importance: dict[str, float]
 
-class SHAPRequest(BaseModel):
-    expression_str: str
-    feature_names: list[str]
-    X_train: list[list[float]]
-    X_test: list[list[float]]
-    instance_idx: int
-    max_background: int = 100
-
-
-class PrototypesRequest(BaseModel):
-    X_train: list[list[float]]
-    y_train: list[float]
-    instance: list[float]
-    feature_names: list[str]
-    k: int = 3
-    shap_local: Optional[dict[str, float]] = None
-    top_k_shap: int = 8
-    groups: Optional[list] = None
-    instance_group: Optional[str] = None
-
-
-class LocalExplainRequest(BaseModel):
-    shap_local: dict[str, float]
-    feature_names: list[str]
-    domain_context: str
-    instance_values: dict[str, float] = {}
-    predicted_value: Optional[float] = None
-    sr_explanation: Optional[str] = None
-    prototypes: list[PrototypeItem] = []
-    use_validator: bool = True
-    max_rounds: int = 3
-    top_k: int = 3
-
-
-class EFRequest(BaseModel):
-    explanation: str
-    shap_local: dict[str, float]
-    feature_names: list[str]
-    top_k: int = 3
-
-
-# ── veritas /run request + response ───────────────────────────────────────────────
 
 class RunConfig(BaseModel):
     sr_seed: int = 0
@@ -161,24 +173,20 @@ class RunRequest(BaseModel):
 
 
 class RunResponse(BaseModel):
-    # SR
     sr_expression: str
     r2_test: float
     sr_complexity: int
-    # Global explanation (symex)
+    mf: MFResponse
     sr_explanation: str
     c_star: int
     sr_converged: bool
     sr_latency_s: float
-    delta_per_level: dict[str, float]
-    # SHAP
+    delta_per_level: dict[str, float | None]
     shap_global: dict[str, float]
     shap_local: dict[str, float]
-    # Prototypes
     prototypes: list[PrototypeItem]
-    # Local explanation (simpactx)
     local_explanation: str
-    local_ef: Optional[EFResponse]
+    local_ef: EFResponse | None
     local_rounds_used: int
     local_converged: bool
     local_latency_s: float

@@ -1,12 +1,12 @@
 "use strict";
 
-// ── State ─────────────────────────────────────────────────────────────────────
+// State
 const state = {
   csvData: null,       // parsed: { headers, rows (array of arrays) }
   lastResult: null,    // RunResponse from /run
 };
 
-// ── Navigation ────────────────────────────────────────────────────────────────
+// Navigation
 function showPage(id) {
   document.querySelectorAll(".page").forEach(p => p.classList.remove("active"));
   document.querySelectorAll(".nav-btn").forEach(b => b.classList.remove("active"));
@@ -16,7 +16,7 @@ function showPage(id) {
   if (navBtn) navBtn.classList.add("active");
 }
 
-// ── Health ────────────────────────────────────────────────────────────────────
+// Health
 async function checkHealth(showDetail = false) {
   const res = await fetch("/health").catch(() => null);
   if (!res || !res.ok) {
@@ -54,7 +54,7 @@ function renderHealthDetail(data) {
     </div>`).join("");
 }
 
-// ── CSV handling ──────────────────────────────────────────────────────────────
+// CSV handling
 function handleCSV(input) {
   const file = input.files[0];
   if (!file) return;
@@ -90,7 +90,7 @@ function renderPreview(headers, rows) {
   </table>`;
 }
 
-// ── Config helpers ────────────────────────────────────────────────────────────
+// Config helpers
 function getRunConfig() {
   return {
     sr_seed: int("cfg-sr-seed"),
@@ -134,7 +134,7 @@ function resetConfig() {
   document.getElementById("cfg-ef-val").value = "true";
 }
 
-// ── Run pipeline ──────────────────────────────────────────────────────────────
+// Run pipeline
 async function runPipeline() {
   clearError();
   if (!state.csvData) { showError("Please upload a CSV file first."); return; }
@@ -188,7 +188,7 @@ async function runPipeline() {
 
   try {
     setStep(2);
-    log("▶ Calling veritas /run (SR fit + explanation)…", "info");
+    log("Calling veritas /run (SR fit + explanation)…", "info");
 
     const resp = await fetch("/run", {
       method: "POST",
@@ -205,11 +205,11 @@ async function runPipeline() {
     state.lastResult = result;
 
     setStep(3);
-    log(`✓ SR fit: ${result.sr_expression} (R²=${result.r2_test?.toFixed(4)})`, "ok");
+    log(`SR fit: ${result.sr_expression} (R²=${result.r2_test?.toFixed(4)})`, "ok");
     setStep(4);
-    log(`✓ Global explanation (c*=${result.c_star}, converged=${result.sr_converged})`, "ok");
+    log(`Global explanation (c*=${result.c_star}, converged=${result.sr_converged})`, "ok");
     setStep(5);
-    log(`✓ Local explanation (rounds=${result.local_rounds_used}, converged=${result.local_converged})`, "ok");
+    log(`Local explanation (rounds=${result.local_rounds_used}, converged=${result.local_converged})`, "ok");
     log("Pipeline complete. See Results tab.", "ok");
 
     renderResults(result);
@@ -217,14 +217,14 @@ async function runPipeline() {
 
   } catch (err) {
     showError(err.message);
-    log("✗ Error: " + err.message, "err");
+    log("Error: " + err.message, "err");
   } finally {
     document.getElementById("btnRun").disabled = false;
     document.getElementById("runSpinner").style.display = "none";
   }
 }
 
-// ── Render results ─────────────────────────────────────────────────────────────
+// Render results
 function renderResults(r) {
   document.getElementById("noResults").style.display = "none";
 
@@ -233,16 +233,25 @@ function renderResults(r) {
   document.getElementById("res-sr-metrics").innerHTML = metrics([
     ["R² test", r.r2_test?.toFixed(4)],
     ["Complexity", r.sr_complexity],
-    ["Converged", r.sr_converged ? "✅" : "❌"],
+    ["Converged", r.sr_converged ? "yes" : "no"],
     ["Latency", r.sr_latency_s?.toFixed(1) + "s"],
   ]);
   document.getElementById("res-expr").textContent = r.sr_expression;
+
+  // Model fidelity
+  show("res-mf");
+  document.getElementById("res-mf-metrics").innerHTML = metrics([
+    ["PDP corr.", r.mf.rho_pdp.toFixed(3)],
+    ["Monotonicity", r.mf.monotonicity.toFixed(3)],
+    ["Rank corr.", r.mf.rho_rank.toFixed(3)],
+    ["Composite", r.mf.composite.toFixed(3)],
+  ]);
 
   // Global
   show("res-global");
   document.getElementById("res-global-metrics").innerHTML = metrics([
     ["c*", r.c_star],
-    ["Converged", r.sr_converged ? "✅" : "❌"],
+    ["Converged", r.sr_converged ? "yes" : "no"],
     ["Latency", r.sr_latency_s?.toFixed(1) + "s"],
   ]);
   renderDeltas(r.delta_per_level);
@@ -272,7 +281,7 @@ function renderResults(r) {
   // Local
   show("res-local");
   document.getElementById("res-local-metrics").innerHTML = metrics([
-    ["Converged", r.local_converged ? "✅" : "❌"],
+    ["Converged", r.local_converged ? "yes" : "no"],
     ["Rounds", r.local_rounds_used],
     ["Latency", r.local_latency_s?.toFixed(1) + "s"],
   ]);
@@ -290,19 +299,20 @@ function renderResults(r) {
   }
 }
 
+// A delta of -1 means the level was not reached, null means the validator
+// could not extract a formula at that level.
 function renderDeltas(deltas) {
   const box = document.getElementById("res-deltas");
-  if (!deltas) { box.innerHTML = "—"; return; }
-  const maxVal = Math.max(...Object.values(deltas).filter(v => v >= 0), 0.001);
+  const reached = Object.values(deltas).filter(v => v !== null && v >= 0);
+  const maxVal = Math.max(...reached, 0.001);
   box.innerHTML = Object.entries(deltas).map(([key, val]) => {
     const level = key.replace("delta_", "");
-    const pct = val < 0 ? 0 : Math.min(100, (val / maxVal) * 100);
-    const fail = val > 0.05;
+    const text = val === null ? "extraction failed" : (val < 0 ? "—" : val.toFixed(4));
+    const pct = val === null || val < 0 ? 0 : Math.min(100, (val / maxVal) * 100);
     return `<div class="delta-row">
       <div class="delta-level">${level}</div>
-      <div class="delta-bar"><div class="delta-fill ${fail ? "fail" : ""}" style="width:${pct}%"></div></div>
-      <div class="delta-val">${val < 0 ? "—" : val.toFixed(4)}</div>
-      <div class="delta-status">${val < 0 ? "" : (fail ? "❌" : "✅")}</div>
+      <div class="delta-bar"><div class="delta-fill" style="width:${pct}%"></div></div>
+      <div class="delta-val">${text}</div>
     </div>`;
   }).join("");
 }
@@ -320,7 +330,7 @@ function renderBarchart(id, obj) {
   }).join("");
 }
 
-// ── UI helpers ────────────────────────────────────────────────────────────────
+// UI helpers
 function metrics(pairs) {
   return pairs.map(([label, value]) => `
     <div class="metric">
@@ -371,7 +381,7 @@ function val(id) { return document.getElementById(id).value; }
 function int(id) { return parseInt(document.getElementById(id).value, 10) || 0; }
 function float(id) { return parseFloat(document.getElementById(id).value) || 0; }
 
-// ── Data split ────────────────────────────────────────────────────────────────
+// Data split
 function splitData(X, y, testFrac, seed) {
   // Simple seeded shuffle
   const n = X.length;
@@ -394,7 +404,7 @@ function splitData(X, y, testFrac, seed) {
   };
 }
 
-// ── Drag & drop ───────────────────────────────────────────────────────────────
+// Drag & drop
 const uploadZone = document.getElementById("uploadZone");
 uploadZone.addEventListener("dragover", e => { e.preventDefault(); uploadZone.classList.add("drag"); });
 uploadZone.addEventListener("dragleave", () => uploadZone.classList.remove("drag"));
@@ -409,5 +419,5 @@ uploadZone.addEventListener("drop", e => {
   handleCSV(document.getElementById("csvFile"));
 });
 
-// ── Init ──────────────────────────────────────────────────────────────────────
+// Init
 checkHealth();

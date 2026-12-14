@@ -1,51 +1,14 @@
-version: "3.9"
-
-# veritas split-repo mode
-#
-# Use this when symex and simpactx run as separate Docker Compose stacks.
-# Starts only the veritas-api (Streamlit UI + orchestrator); symex-api and
-# simpactx-api are expected to already be running on the shared veritas-net.
-#
-# Pre-requisites (run once on the host):
-#   docker network create veritas-net
-#
-# Then start the other stacks first:
-#   cd ../symex   && docker compose -f infra/docker-compose.yml up -d
-#   cd ../simpactx && docker compose -f infra/docker-compose.yml up -d
-#   cd ../symex   && bash infra/bootstrap_models.sh
-#   cd ../simpactx && bash infra/bootstrap_models.sh
-#
-# Then start veritas:
-#   cd veritas && docker compose -f infra/docker-compose.split.yml up -d
-#   curl http://localhost:8002/health
+# veritas-api only; symex-api and simpactx-api run from their own repos.
+#   cp infra/.env.example infra/.env
+#   docker compose -f infra/docker-compose.yml up -d
 
 services:
-
   veritas-api:
-    build:
-      context: ..
-      dockerfile: Dockerfile
+    build: ..
     container_name: veritas-api
     ports:
       - "8002:8002"
-    env_file:
-      .env
-    environment:
-      - SYMEX_API_URL=http://symex-api:8000
-      - SIMPACTX_API_URL=http://simpactx-api:8001
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8002/health"]
-      interval: 20s
-      timeout: 5s
-      retries: 5
-      start_period: 30s
-    volumes:
-      - ../config:/app/config:ro
-    networks:
-      - veritas-net
+    env_file: .env
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     restart: unless-stopped
-
-networks:
-  veritas-net:
-    external: true
-    name: veritas-net

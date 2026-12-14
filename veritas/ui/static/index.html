@@ -9,7 +9,7 @@
 <body>
 <div class="shell">
 
-  <!-- ── Header ── -->
+  <!-- Header -->
   <header>
     <div class="logo">VERI<span>TAS</span></div>
     <div class="tagline">Explainable Symbolic Regression Pipeline</div>
@@ -22,31 +22,31 @@
     <button class="btn btn-secondary btn-sm" style="margin-left:12px" onclick="checkHealth()">Check Health</button>
   </header>
 
-  <!-- ── Sidebar nav ── -->
+  <!-- Sidebar nav -->
   <aside>
     <div class="nav-section">Pipeline</div>
     <button class="nav-btn active" onclick="showPage('page-run')" id="nav-run">
-      <span class="icon">▶</span> Run Pipeline
+      Run Pipeline
     </button>
     <button class="nav-btn" onclick="showPage('page-results')" id="nav-results">
-      <span class="icon">📊</span> Results
+      Results
     </button>
 
     <div class="nav-section" style="margin-top:12px">Services</div>
     <button class="nav-btn" onclick="showPage('page-health')" id="nav-health">
-      <span class="icon">🩺</span> Health
+      Health
     </button>
 
     <div class="nav-section" style="margin-top:12px">Config</div>
     <button class="nav-btn" onclick="showPage('page-config')" id="nav-config">
-      <span class="icon">⚙️</span> Run Config
+      Run Config
     </button>
   </aside>
 
-  <!-- ── Main ── -->
+  <!-- Main -->
   <main>
 
-    <!-- ════════════════════════ RUN PAGE ════════════════════════ -->
+    <!-- Run page -->
     <div class="page active" id="page-run">
       <h2>Run VERITAS Pipeline</h2>
 
@@ -106,7 +106,7 @@
 
       <div class="btn-group">
         <button class="btn btn-primary" id="btnRun" onclick="runPipeline()">
-          ▶ Run Full Pipeline
+          Run Full Pipeline
         </button>
         <span id="runSpinner" style="display:none"><span class="spinner"></span> Running…</span>
       </div>
@@ -114,7 +114,7 @@
       <div id="runLog" class="log-box" style="margin-top:14px;display:none"></div>
     </div>
 
-    <!-- ════════════════════════ RESULTS PAGE ════════════════════════ -->
+    <!-- Results page -->
     <div class="page" id="page-results">
       <h2>Pipeline Results</h2>
       <div id="noResults" class="alert alert-info">Run the pipeline first to see results here.</div>
@@ -125,6 +125,12 @@
         <div class="metrics" id="res-sr-metrics"></div>
         <label>Expression</label>
         <pre id="res-expr"></pre>
+      </div>
+
+      <!-- Model fidelity -->
+      <div class="card" id="res-mf" style="display:none">
+        <div class="card-title">Model Fidelity</div>
+        <div class="metrics" id="res-mf-metrics"></div>
       </div>
 
       <!-- Global explanation -->
@@ -173,7 +179,7 @@
       </div>
     </div>
 
-    <!-- ════════════════════════ HEALTH PAGE ════════════════════════ -->
+    <!-- Health page -->
     <div class="page" id="page-health">
       <h2>Service Health</h2>
       <div class="card">
@@ -187,7 +193,7 @@
       </div>
     </div>
 
-    <!-- ════════════════════════ CONFIG PAGE ════════════════════════ -->
+    <!-- Config page -->
     <div class="page" id="page-config">
       <h2>Run Configuration</h2>
       <div class="card">
