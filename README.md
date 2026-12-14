@@ -131,8 +131,7 @@ pytest tests/test_contract.py
 
 If you are using VERITAS please cite:
 ```
-TODO 
 Elisabeth Mayrhuber, Ting Hu, and Stephan Winkler
-JOURNAL PAPER (maybe vorher arxiv)
-DOI: 12.3456/cool-stuff TODO!
+Paper currently under revision
+for further details please contact the corredponding author: elisabeth.mayrhuber@fh-hagenberg.at
 ```
